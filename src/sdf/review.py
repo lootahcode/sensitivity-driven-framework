@@ -75,7 +75,8 @@ def prune_layer(model: nn.Module, layer: nn.Module, ratio: float, how: str = "ma
             m.weight.data.copy_(w)
 
 
-DAMAGE = ("skip", "w8", "w4", "w3", "prune25_magnitude", "prune25_wanda")  # w3: advisor feedback, 2026-11-29
+DAMAGE = ("skip", "w8", "w4", "prune25_magnitude", "prune25_wanda")
+KINDS = DAMAGE + ("w3",)  # w3 on request only (advisor feedback, 2026-11-29), so run 1's default columns stay
 
 
 @torch.no_grad()
@@ -87,8 +88,8 @@ def layer_damage(model: nn.Module, texts: dict[str, list[torch.Tensor]], calib: 
     `group_size`; `prune_ratio` of its weights pruned by magnitude or by Wanda on `calib`). Columns are
     "<kind>_<set>"; the baseline perplexity of each set is in every row as "base_<set>"."""
     device = torch.device(device) if device is not None else next(model.parameters()).device
-    if bad := [k for k in kinds if k not in DAMAGE]:
-        raise ValueError(f"unknown damage kinds {bad}; choose from {DAMAGE}")
+    if bad := [k for k in kinds if k not in KINDS]:
+        raise ValueError(f"unknown damage kinds {bad}; choose from {KINDS}")
     was = model.training
     model.eval()
     layers = find_decoder_layers(model)

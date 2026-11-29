@@ -87,11 +87,13 @@ def test_kvbench_mode_measures_every_context_and_batch(fake_vllm):
             "warmup": 1, "repeats": 2, "gpu_memory_utilization": 0.5}
     out = vllm_worker.main(args)
     assert fake_vllm.seen["kv_cache_dtype"] == "fp8" and fake_vllm.seen["max_model_len"] == 16 + 4 + 8
+    assert fake_vllm.seen["max_num_batched_tokens"] == 16 * 2  # the biggest batch's prompts in one step
     assert out["kv_cache_tokens"] == 1600.0 and out["kv_bytes_per_token"] == 1.0
     assert [(r["context"], r["batch"]) for r in out["rows"]] == [(8, 1), (8, 2), (16, 1), (16, 2)]
     r = out["rows"][-1]
     assert r["max_concurrency"] == 1600 // 20 and r["kv_needed_gb"] == pytest.approx(2 * 20 / 1e9)
     assert r["fits_in_cache"] and r["peak_memory_gb"] == 3.0
+    assert r["prefill_tokens_per_s"] == pytest.approx(2 * 16 / r["prefill_s"])
     with pytest.raises(ValueError, match="windows"):
         vllm_worker.main({**args, "windows": [list(range(16))]})
     vllm_worker.main({**args, "kv_cache_dtype": "auto"})
@@ -241,6 +243,9 @@ def test_advisor_script_end_to_end(small_cfg, tiny_llama, tokenizer, monkeypatch
     with pytest.raises(SystemExit, match="run export first"):
         A.kvbench(export_dir=str(tmp_path / "nothing"), windows=[[1] * 8, [2] * 8])
 
+    from sdf.review import DAMAGE
+
+    assert "w3" not in DAMAGE  # run 1's default columns are unchanged
     lay = A.layers(inject=inject)
     damage = list(csv.DictReader((lay / "layer_damage.csv").open(encoding="utf-8")))
     assert {"skip_val", "w4_val", "w3_val"} <= set(damage[0]) and "prune25_wanda_val" not in damage[0]

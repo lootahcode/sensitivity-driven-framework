@@ -25,7 +25,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT), str(ROOT / "scripts")]
 
-from review_20261122 import ABLATION_PRUNE, FINALS, TASKS, _cfg, _f, _summary, _write_csv, run1  # noqa: E402
+from review_20261122 import (ABLATION_PRUNE, FINALS, TASKS, _cfg, _engines, _f, _llamacpp, _summary,  # noqa: E402
+                             _write_csv, run1)
 
 RUN_IDS = {"export": "20261129-advisor-export-quality", "kvbench": "20261129-advisor-kv-long-context",
            "layers": "20261129-advisor-layer-skip-vs-3bit"}
@@ -35,17 +36,6 @@ BENCH_MODELS = {"rtn_snapkv": "E1", "omniquant_infinigen": "E4"}
 CONTEXTS, BATCHES, NEW_TOKENS = (512, 2048, 4096), (1, 8, 32), 128
 BENCH_KV = [("16-bit KV cache", "auto", "f16"), ("compressed KV cache", "fp8", "q4_0")]  # as kv_engines_20261123
 BENCH_CACHE_BYTES = 4 << 30  # vLLM's fixed cache space: holds 32 sequences of 4096 + 128 tokens at 16 bits
-
-
-def _llamacpp() -> dict[str, str]:
-    return {f"eval.llamacpp_{k.lower()}": os.environ[f"LLAMACPP_{k}"] for k in ("DIR", "CONVERT")
-            if os.environ.get(f"LLAMACPP_{k}")}
-
-
-def _engines(cfg) -> None:
-    if not (cfg.eval.vllm_python and cfg.eval.llamacpp_dir and cfg.eval.llamacpp_convert):
-        raise SystemExit("needs both engines: main.VLLM_PYTHON and the LLAMACPP_DIR / LLAMACPP_CONVERT "
-                         "environment variables")
 
 
 def export_points() -> list[tuple[str, str, dict[str, Any]]]:
@@ -60,17 +50,19 @@ def export_points() -> list[tuple[str, str, dict[str, Any]]]:
     return out
 
 
-def vllm_scorer(python: str, model_dir: Path, max_len: int):
-    """downstream_accuracy's `score`: vllm_worker's "score" mode on the saved checkpoint."""
+def _vllm(python: str, args: dict[str, Any]) -> dict[str, Any]:
+    """vllm_worker.py with `args` in the Python that has vLLM."""
     from sdf.eval.vllm_backend import VLLMError
     from sdf.eval.worker import run_worker
 
-    def score(requests: list) -> list:
-        with tempfile.TemporaryDirectory(prefix="sdf-score-") as tmp:
-            return run_worker(python, "vllm_worker.py", {"mode": "score", "model_dir": str(model_dir),
-                                                         "max_len": max_len, "requests": requests},
-                              Path(tmp), VLLMError)["scores"]
-    return score
+    with tempfile.TemporaryDirectory(prefix="sdf-vllm-") as tmp:
+        return run_worker(python, "vllm_worker.py", args, Path(tmp), VLLMError)
+
+
+def vllm_scorer(python: str, model_dir: Path, max_len: int):
+    """downstream_accuracy's `score`: vllm_worker's "score" mode on the saved checkpoint."""
+    return lambda requests: _vllm(python, {"mode": "score", "model_dir": str(model_dir), "max_len": max_len,
+                                           "requests": requests})["scores"]
 
 
 def export(run_id: str | None = None, inject: dict[str, Any] | None = None) -> Path:
@@ -97,6 +89,7 @@ def export(run_id: str | None = None, inject: dict[str, Any] | None = None) -> P
         _engines(cfg)
         ctx = start_run(cfg)
         out_dir = ctx.run_dir / "review"
+        out_dir.mkdir(parents=True, exist_ok=True)
         kept = out_dir / "models" / f"{name}_{row}"
         t0 = time.time()
         with keep_models(kept):  # a kept model is built, never read from the cache
@@ -142,7 +135,6 @@ def kvbench(run_id: str | None = None, export_dir: str | None = None, windows: l
     from sdf.data import eval_windows
     from sdf.eval import llamacpp
     from sdf.eval.vllm_backend import VLLMError
-    from sdf.eval.worker import run_worker
     from sdf.run import start_run
     from sdf.stage0.run import setup
 
@@ -165,17 +157,15 @@ def kvbench(run_id: str | None = None, export_dir: str | None = None, windows: l
             raise SystemExit(f"no kept vLLM / GGUF files in {kept}: run export first")
         for label, vkv, lkv in BENCH_KV:
             base = {"model": name, "row": row, "kv_cache": label}
-            with tempfile.TemporaryDirectory(prefix="sdf-kvbench-") as tmp:
-                try:
-                    r = run_worker(cfg.eval.vllm_python, "vllm_worker.py", {
-                        "mode": "kvbench", "model_dir": str(kept / "vllm" / "model"), "kv_cache_dtype": vkv,
-                        "contexts": list(CONTEXTS), "batches": list(BATCHES), "new_tokens": NEW_TOKENS,
-                        "windows": windows, "kv_cache_memory_bytes": BENCH_CACHE_BYTES, "warmup": 1, "repeats": 3},
-                        Path(tmp), VLLMError)
-                    rows += [{**base, "engine": "vLLM", "kv_type": vkv, **x, "kv_cache_tokens": r["kv_cache_tokens"]}
-                             for x in r["rows"]]
-                except VLLMError as e:
-                    rows.append({**base, "engine": "vLLM", "kv_type": vkv, "error": str(e)})
+            try:
+                r = _vllm(cfg.eval.vllm_python, {
+                    "mode": "kvbench", "model_dir": str(kept / "vllm" / "model"), "kv_cache_dtype": vkv,
+                    "contexts": list(CONTEXTS), "batches": list(BATCHES), "new_tokens": NEW_TOKENS,
+                    "windows": windows, "kv_cache_memory_bytes": BENCH_CACHE_BYTES, "warmup": 1, "repeats": 3})
+                rows += [{**base, "engine": "vLLM", "kv_type": vkv, **x, "kv_cache_tokens": r["kv_cache_tokens"]}
+                         for x in r["rows"]]
+            except VLLMError as e:
+                rows.append({**base, "engine": "vLLM", "kv_type": vkv, "error": str(e)})
             lcfg = replace(cfg.eval, llamacpp_kv_cache_type=lkv)
             for c in CONTEXTS:
                 for b in BATCHES:
@@ -195,8 +185,8 @@ def kvbench(run_id: str | None = None, export_dir: str | None = None, windows: l
         f"contexts writes {NEW_TOKENS} tokens per sequence; every sequence reads a different wikitext-2 passage. "
         "TinyLlama was trained on at most 2048 tokens, so the 4096-token rows measure time and memory only (the "
         f"text written there is not meaningful). vLLM: fixed {BENCH_CACHE_BYTES / 2**30:g} GiB cache space; "
-        "max_concurrency = how many sequences of that length fit in it; kv_needed_gb = the space this batch "
-        "uses; decode = tokens per second of all sequences together after the prompts are read (1 warm-up, mean "
+        "max_concurrency = how many sequences of that length fit in it; kv_needed_gb = the part of it this batch "
+        "uses (llama.cpp: kv_cache_gb, the cache it allocated); every batch's prompts are read in one step; decode = tokens per second of all sequences together after the prompts are read (1 warm-up, mean "
         "of 3). llama.cpp: llama-batched-bench with a context just big enough for the batch, flash attention on "
         "for both cache types; kv_cache_gb = the cache it allocated.", "",
         "| model | engine | KV cache | context | batch | " + " | ".join(cols) + " | error |",

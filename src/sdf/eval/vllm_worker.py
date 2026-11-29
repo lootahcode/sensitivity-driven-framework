@@ -26,6 +26,9 @@ def memory_share(free: float, total: float, cap: float = 0.92, margin: float = 0
     return share
 
 
+KV_BYTES = 1 << 30  # the KV-cache space vLLM reserves unless args say otherwise (see main)
+
+
 def _timed(llm, prompts: list, new: int, warmup: int, repeats: int) -> list[float]:
     """Seconds per llm.generate of `prompts` writing `new` tokens each, `repeats` times after `warmup` runs."""
     import torch
@@ -53,13 +56,14 @@ def _llm(args: dict, max_len: int, **extra):
     share = args.get("gpu_memory_utilization")
     share = memory_share(*torch.cuda.mem_get_info()) if share is None else share
     return LLM(model=args["model_dir"], dtype="float16", max_model_len=max_len, seed=0, enable_prefix_caching=False,
-               kv_cache_memory_bytes=args.get("kv_cache_memory_bytes", 1 << 30), gpu_memory_utilization=share,
+               kv_cache_memory_bytes=args.get("kv_cache_memory_bytes", KV_BYTES), gpu_memory_utilization=share,
                **extra)
 
 
 def prompt_ids(context: list[int], answer: list[int], max_len: int) -> tuple[list[int], int]:
     """(the token ids vLLM reads, where the answer starts in them): context + answer, cut from the left to
-    `max_len` as lm-eval's Hugging Face wrapper does. The answer must keep at least one token before it."""
+    `max_len` (lm-eval's Hugging Face wrapper keeps one token more, as it never reads the last one; the four tasks
+    come nowhere near 2048 tokens). The answer must keep at least one token before it."""
     if not answer:
         raise ValueError("an answer with no tokens")
     ids = (context + answer)[-max_len:]
@@ -115,10 +119,13 @@ def kvbench(args: dict) -> dict:
         raise ValueError(f"need {max(batches)} windows of {max(ctxs)} tokens, got {len(wins)} of at least "
                          f"{min(len(w) for w in wins)}")
     extra = {"kv_cache_dtype": args["kv_cache_dtype"]} if args.get("kv_cache_dtype", "auto") != "auto" else {}
-    llm = _llm(args, max(ctxs) + new + 8, max_num_seqs=max(256, max(batches)), **extra)
+    # every batch's prompts in one step, so no sequence starts writing while others are still reading (the decode
+    # time would then hide inside the prefill time and the speed read too high)
+    llm = _llm(args, max(ctxs) + new + 8, max_num_seqs=max(256, max(batches)),
+               max_num_batched_tokens=max(ctxs) * max(batches), **extra)
     cc = llm.llm_engine.vllm_config.cache_config
     capacity = float(cc.num_gpu_blocks * cc.block_size)
-    per_token = args.get("kv_cache_memory_bytes", 1 << 30) / capacity
+    per_token = args.get("kv_cache_memory_bytes", KV_BYTES) / capacity
     rows = []
     for c in ctxs:
         for b in batches:
@@ -129,7 +136,8 @@ def kvbench(args: dict) -> dict:
             dec = [decode_tokens_per_s(b, new, f, p) for f, p in zip(full, pre)]
             rows.append({"context": c, "batch": b, "new_tokens": new, "kv_needed_gb": b * (c + new) * per_token / 1e9,
                          "fits_in_cache": b * (c + new) <= capacity, "max_concurrency": int(capacity // (c + new)),
-                         "prefill_s": statistics.fmean(pre), "total_s": statistics.fmean(full),
+                         "prefill_s": statistics.fmean(pre), "prefill_tokens_per_s": b * c / statistics.fmean(pre),
+                         "total_s": statistics.fmean(full),
                          "decode_tokens_per_s": statistics.fmean(dec),
                          "decode_tokens_per_s_std": statistics.stdev(dec) if len(dec) > 1 else 0.0,
                          "peak_memory_gb": torch.cuda.max_memory_allocated() / 1e9})
@@ -148,7 +156,7 @@ def main(args: dict) -> dict:
 
     # A fixed KV-cache size instead of a share of the card: vLLM reserves the whole KV cache up front, so with
     # gpu_memory_utilization the peak memory measured the card (33 GB on an A100 at 0.4), not the model.
-    kv_bytes = args.get("kv_cache_memory_bytes", 1 << 30)
+    kv_bytes = args.get("kv_cache_memory_bytes", KV_BYTES)
     # WxAy rows: Humming kernels, and no torch.compile / CUDA graphs (enforce_eager): compiling a model with
     # 4-bit activation rounding fails inside Humming (RecursionError in humming/device.py, vLLM 0.31). So these
     # rows' speed is not comparable with the compiled weight-only rows; their perplexity is.
