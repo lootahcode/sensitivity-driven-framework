@@ -47,6 +47,19 @@ def _cfg(run: str, run_id: str | None, **over: Any):
     return cfg.with_overrides({"run.run_id": run_id or RUN_IDS[run], **over})
 
 
+def _llamacpp() -> dict[str, str]:
+    """eval overrides for llama.cpp from LLAMACPP_DIR / LLAMACPP_CONVERT (main.py has no llama.cpp settings)."""
+    return {f"eval.llamacpp_{k.lower()}": os.environ[f"LLAMACPP_{k}"] for k in ("DIR", "CONVERT")
+            if os.environ.get(f"LLAMACPP_{k}")}
+
+
+def _engines(cfg) -> None:
+    """Refuse to start without both engines."""
+    if not (cfg.eval.vllm_python and cfg.eval.llamacpp_dir and cfg.eval.llamacpp_convert):
+        raise SystemExit("needs both engines: main.VLLM_PYTHON and the LLAMACPP_DIR / LLAMACPP_CONVERT "
+                         "environment variables")
+
+
 def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     cols = list(dict.fromkeys(k for r in rows for k in r))
     with path.open("w", newline="", encoding="utf-8") as f:
@@ -84,8 +97,11 @@ def _common(cfg, inject: dict[str, Any] | None = None):
     return ctx, device, handle, candidate, calib, val, held, out
 
 
-def run1(run_id: str | None = None, inject: dict[str, Any] | None = None) -> Path:
+def run1(run_id: str | None = None, inject: dict[str, Any] | None = None, kinds: tuple[str, ...] | None = None) -> Path:
+    """`kinds`: the damage columns (default sdf.review.DAMAGE)."""
     from sdf.review import DAMAGE, layer_damage, spearman_table
+
+    kinds = kinds or DAMAGE
     from sdf.stage0.sensitivity import int_zero
 
     cfg = _cfg("run1", run_id, **{"hyperparams.calib_dataset": "wikitext2", "hyperparams.calib_samples": 64})
@@ -93,11 +109,11 @@ def run1(run_id: str | None = None, inject: dict[str, Any] | None = None) -> Pat
     model = handle.model(cfg.stage0.profile_dtype)  # the dtype Stage 0 scores layers in (float32), as in the paper
     t0 = time.time()
     rows = layer_damage(model, {"calib": calib, "val": list(val.split(1))}, calib, group_size=128,
-                        prune_ratio=0.25, int_zero=int_zero(cfg.stage0), device=device)
+                        prune_ratio=0.25, int_zero=int_zero(cfg.stage0), kinds=kinds, device=device)
     _write_csv(out / "layer_damage.csv", rows)
     corr = []
     for text in ("calib", "val"):
-        cols = {k: [r[f"{k}_{text}"] for r in rows] for k in DAMAGE}
+        cols = {k: [r[f"{k}_{text}"] for r in rows] for k in kinds}
         corr += [{"text": text, **c} for c in spearman_table(cols)]
     _write_csv(out / "spearman.csv", corr)
     _summary(out, "Run 1: does the layer-skipping score predict compression damage?", cfg, [
@@ -105,7 +121,8 @@ def run1(run_id: str | None = None, inject: dict[str, Any] | None = None) -> Pat
         f"{len(calib)} batches of {cfg.calibration.seq_len} tokens (the text the score uses); model in "
         f"{cfg.stage0.profile_dtype} (as Stage 0 scores layers); validation: "
         f"{len(val)} windows of {cfg.eval.seq_len} tokens. Rounding: round-to-nearest, group 128, integer zero point. "
-        "Pruning: 25% of each Linear's weights per output row, by magnitude and by Wanda (calibration inputs).",
+        "Pruning (where measured): 25% of each Linear's weights per output row, by magnitude and by Wanda "
+        f"(calibration inputs). Columns: {', '.join(kinds)}.",
         f"Wall clock {time.time() - t0:.0f} s.", "", "| text | a | b | Spearman | layers |", "|---|---|---|---|---|",
         *[f"| {c['text']} | {c['a']} | {c['b']} | {c['spearman']:.3f} | {c['layers']} |" for c in corr]])
     return out

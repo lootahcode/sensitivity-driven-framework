@@ -149,6 +149,25 @@ def _bench(cfg: EvalConfig, gguf: Path) -> dict[str, float]:
             "llamacpp_decode_tokens_per_s_std": dec["stddev_ts"]}
 
 
+def batched_bench(cfg: EvalConfig, gguf: Path, context: int, batch: int, new_tokens: int) -> dict[str, float]:
+    """llama-batched-bench (advisor feedback 2026-11-29: long contexts, several sequences): `batch` sequences, each
+    reading a `context`-token prompt of its own and writing `new_tokens`, in a context just big enough for all of
+    them, at eval's KV-cache type, flash attention on for every type (so only the cache type differs between rows).
+    Returns llama.cpp's prompt and writing throughput (all sequences together) and the KV cache it allocated."""
+    out = _run([_exe(cfg, "llama-batched-bench"), "-m", gguf, "-c", batch * (context + new_tokens), "-b", 2048,
+                "-ub", 512, "-npp", context, "-ntg", new_tokens, "-npl", batch, "-ngl", 99, "-lv", 4,
+                *(kv_args(cfg) or ["-fa", "on"])])
+    rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in out.splitlines()
+            if re.match(r"\s*\|\s*\d", ln)]  # the result table's data rows: | PP | TG | B | N_KV | T_PP s | ...
+    if len(rows) != 1 or len(rows[0]) < 10:
+        raise RuntimeError(f"expected one result row from llama-batched-bench, got {rows}: {out[-1000:]}")
+    pp, tg, b, _, _, s_pp, _, s_tg, total_s, _ = (float(v) for v in rows[0][:10])
+    if (pp, tg, b) != (context, new_tokens, batch):
+        raise RuntimeError(f"llama-batched-bench ran {pp:g}/{tg:g}/{b:g}, asked {context}/{new_tokens}/{batch}")
+    return {"prefill_tokens_per_s": s_pp, "decode_tokens_per_s": s_tg, "total_s": total_s,
+            "kv_cache_gb": kv_cache_gb(out)}
+
+
 def _perplexity(cfg: EvalConfig, gguf: Path, text: str, n_windows: int, path: Path) -> tuple[float, float | None]:
     """(perplexity, GB of KV cache llama-perplexity allocated)."""
     path.write_text(text, encoding="utf-8")
