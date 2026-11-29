@@ -75,7 +75,7 @@ def prune_layer(model: nn.Module, layer: nn.Module, ratio: float, how: str = "ma
             m.weight.data.copy_(w)
 
 
-DAMAGE = ("skip", "w8", "w4", "prune25_magnitude", "prune25_wanda")
+DAMAGE = ("skip", "w8", "w4", "w3", "prune25_magnitude", "prune25_wanda")  # w3: advisor feedback, 2026-11-29
 
 
 @torch.no_grad()
@@ -83,7 +83,7 @@ def layer_damage(model: nn.Module, texts: dict[str, list[torch.Tensor]], calib: 
                  group_size: int = 128, prune_ratio: float = 0.25, int_zero: bool = True,
                  kinds: tuple[str, ...] = DAMAGE, device: torch.device | str | None = None) -> list[dict[str, Any]]:
     """One row per decoder layer: for each text set in `texts` (name -> batches), the perplexity rise when only that
-    layer is changed in each way of `kinds` (skipped; weights rounded to 8 or 4 bits, round-to-nearest with
+    layer is changed in each way of `kinds` (skipped; weights rounded to 8, 4 or 3 bits, round-to-nearest with
     `group_size`; `prune_ratio` of its weights pruned by magnitude or by Wanda on `calib`). Columns are
     "<kind>_<set>"; the baseline perplexity of each set is in every row as "base_<set>"."""
     device = torch.device(device) if device is not None else next(model.parameters()).device
@@ -96,6 +96,7 @@ def layer_damage(model: nn.Module, texts: dict[str, list[torch.Tensor]], calib: 
         "skip": skip_layer,
         "w8": lambda l: quantize_layer(l, 8, group_size, int_zero),
         "w4": lambda l: quantize_layer(l, 4, group_size, int_zero),
+        "w3": lambda l: quantize_layer(l, 3, group_size, int_zero),
         "prune25_magnitude": lambda l: prune_layer(model, l, prune_ratio, "magnitude"),
         "prune25_wanda": lambda l: prune_layer(model, l, prune_ratio, "wanda", calib),
     }
