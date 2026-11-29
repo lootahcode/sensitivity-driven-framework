@@ -169,7 +169,7 @@ headsepline, % Uncomment to get a line under the header
 
 \begin{abstract}
 \addchaptertocentry{\abstractname} % Add the abstract to the table of contents
-Large language models are costly to serve because their weights and their key--value (KV) cache must fit in GPU memory and because token generation is limited by memory bandwidth. Post-training compression reduces this cost, but published methods are usually applied with one setting for every layer and are judged by simulated perplexity rather than by measurements in the engine that serves the model. This thesis presents a sensitivity-driven framework that addresses both points. Stage~0 measures each decoder layer by the rise in perplexity when the layer is bypassed and writes per-layer plans; Stages~1 to 3 apply published quantization, pruning and KV-cache techniques, each on a uniform plan (Standard) and on the Stage~0 plan (Our method) with the same code; Stage~4 measures the model in Hugging Face Transformers, llama.cpp and vLLM; and a constrained Bayesian search chooses the techniques and settings under limits on perplexity and decode latency. On TinyLlama (1.1 billion parameters), sensitivity is concentrated in five of the 22 layers. Giving 8 bits to the 11 most sensitive layers lowers the perplexity of all eleven weight-quantization techniques compared with 4 bits in every layer, for a file of 1.05~GB instead of 0.81~GB, and leaving them unpruned lowers the perplexity of all three pruning techniques at every level. The plan does not help where it spends fewer bits than the uniform setting or, in pruning, at equal size. Pruned models show no gain in size or latency in the engines, and models with rounded activations are 13 to 17 times slower than the uncompressed model in vLLM. The main result is a final model that uses round-to-nearest weight-only quantization (threshold 0.800, groups of 64), no pruning and SnapKV: in vLLM it has 0.898~GB and 2.00~ms per token against 2.200~GB and 2.54~ms per token for the uncompressed model, which is 59 percent smaller and 21 percent faster, and its vLLM perplexity of 11.10 against 10.18 is within both limits. SnapKV runs only in Hugging Face, so these vLLM numbers are of the model without it. A second final model, OmniQuant weight-only quantization (threshold 0.857) with unstructured pruning at a ratio of 0.082 and InfiniGen (0.838~GB, 1.98~ms per token), is within the perplexity limit in Hugging Face (11.50) but not in vLLM (13.00). Their mean accuracy on four tasks is 21 and 11 percent lower. A stage ablation shows that this loss comes from the KV-cache step, which runs only in Hugging Face, and not from quantization: with quantization alone the mean accuracy is 0.624 and 0.613 against 0.625. In this step tokens are dropped while the scored text is still being read, which is harsher than the published SnapKV, so the loss holds for this setting.
+Large language models are costly to serve because their weights and their key--value (KV) cache must fit in GPU memory and because token generation is limited by memory bandwidth. Post-training compression reduces this cost, but published methods are usually applied with one setting for every layer and are judged by simulated perplexity rather than by measurements in the engine that serves the model. This thesis presents a sensitivity-driven framework that addresses both points. Stage~0 measures each decoder layer by the rise in perplexity when the layer is bypassed and writes per-layer plans; Stages~1 to 3 apply published quantization, pruning and KV-cache techniques, each on a uniform plan (Standard) and on the Stage~0 plan (Our method) with the same code; Stage~4 measures the model in Hugging Face Transformers, where all three steps are evaluated together in simulation, and exports the quantized and pruned weights to llama.cpp and vLLM, where the KV-cache step does not run; and a constrained Bayesian search chooses the techniques and settings under limits on perplexity and decode latency. On TinyLlama (1.1 billion parameters), sensitivity is concentrated in five of the 22 layers. Giving 8 bits to the 11 most sensitive layers lowers the perplexity of all eleven weight-quantization techniques compared with 4 bits in every layer, for a file of 1.05~GB instead of 0.81~GB, and leaving them unpruned lowers the perplexity of all three pruning techniques at every level. The plan does not help where it spends fewer bits than the uniform setting or, in pruning, at equal size. Pruned models show no gain in size or latency in the engines, and models with rounded activations are 13 to 17 times slower than the uncompressed model in vLLM. The main result is a final model that uses round-to-nearest weight-only quantization (threshold 0.800, groups of 64), no pruning and SnapKV: in vLLM it has 0.898~GB and 2.00~ms per token against 2.200~GB and 2.54~ms per token for the uncompressed model, which is 59 percent smaller and 21 percent faster, and its vLLM perplexity of 11.10 against 10.18 is within both limits. Both gains come from the weight quantization and are measured on the exported checkpoint in vLLM at a batch of one. SnapKV runs only in Hugging Face, so these vLLM numbers are of the model without it. A second final model, OmniQuant weight-only quantization (threshold 0.857) with unstructured pruning at a ratio of 0.082 and InfiniGen (0.838~GB, 1.98~ms per token), is within the perplexity limit in Hugging Face (11.50) but not in vLLM (13.00). Their mean accuracy on four tasks is 21 and 11 percent lower. A stage ablation shows that this loss comes from the KV-cache step, which runs only in Hugging Face, and not from quantization: with quantization alone the mean accuracy is 0.624 and 0.613 against 0.625. In this step tokens are dropped while the scored text is still being read, which is harsher than the published SnapKV, so the loss holds for this setting.
 \end{abstract}
 
 \cleardoublepage
@@ -189,7 +189,7 @@ Large language models are costly to serve because their weights and their key--v
   \item For weight-only quantization at equal size, the layers chosen by the score gave a lower perplexity than the least sensitive layers in all eight comparisons and than every random choice of layers in six of eight. A plan with 8 and 3 bits that has the size of 4 bits in every layer was much worse (12.55 against 10.97 for round-to-nearest).
   \item Pruning brought no gain in file size or latency in llama.cpp or vLLM, because removed weights are stored as zeros. Models with low-bit activations were small but 13 to 17 times slower than the uncompressed model in vLLM.
   \item The perplexity of a model can change when it is exported: for the same quantized model, without the KV-cache step, 11.25 in Hugging Face and 12.96 in vLLM with OmniQuant, and 10.44 and 11.10 with round-to-nearest.
-  \item The search gave two final models. The main result uses round-to-nearest on the weights only (threshold 0.800, groups of 64), no pruning and SnapKV: 0.898~GB and 2.00~ms per token, against 2.200~GB and 2.54~ms per token for the uncompressed model. It is 59 percent smaller and 21 percent faster, and it is within both limits in vLLM (perplexity 11.10 against 10.18). SnapKV runs only in Hugging Face, so these vLLM numbers are of the model without it. The second uses OmniQuant on the weights only (threshold 0.857), unstructured pruning with a ratio of 0.082 and InfiniGen: 0.838~GB and 1.98~ms per token, with a perplexity of 11.50 in Hugging Face and 13.00 in vLLM. Their mean accuracy on four tasks is 21 and 11 percent lower. A stage ablation shows that this loss comes from the KV-cache step and not from quantization: with quantization alone the mean accuracy is 0.624 and 0.613 against 0.625. In this step tokens are dropped while the scored text is still being read, which is harsher than the published SnapKV, so the loss holds for this setting.
+  \item The search gave two final models. The main result uses round-to-nearest on the weights only (threshold 0.800, groups of 64), no pruning and SnapKV: 0.898~GB and 2.00~ms per token, against 2.200~GB and 2.54~ms per token for the uncompressed model. It is 59 percent smaller and 21 percent faster, and it is within both limits in vLLM (perplexity 11.10 against 10.18). Both gains come from the weight quantization and are measured on the exported checkpoint in vLLM at a batch of one. SnapKV runs only in Hugging Face, so these vLLM numbers are of the model without it. The second uses OmniQuant on the weights only (threshold 0.857), unstructured pruning with a ratio of 0.082 and InfiniGen: 0.838~GB and 1.98~ms per token, with a perplexity of 11.50 in Hugging Face and 13.00 in vLLM. Their mean accuracy on four tasks is 21 and 11 percent lower. A stage ablation shows that this loss comes from the KV-cache step and not from quantization: with quantization alone the mean accuracy is 0.624 and 0.613 against 0.625. In this step tokens are dropped while the scored text is still being read, which is harsher than the published SnapKV, so the loss holds for this setting.
   \item Compared with published work on TinyLlama in Hugging Face, the two final models raise perplexity by 9.2 and 13.0 percent, against 38.6 to 44.4 percent for pruning half of the weights and 6.9 percent for pruning 30 percent; the pruning studies lose less accuracy, on a different set of tasks.
 \end{itemize}
 
@@ -1123,7 +1123,7 @@ The default sensitivity score is a direct measurement. For each decoder layer $l
   r_l = \mathrm{PPL}_{\mathrm{calib}}(\text{model with layer } l \text{ bypassed}) - \mathrm{PPL}_{\mathrm{calib}}(\text{model}).
   \label{eq:ch4-score}
 \end{equation}
-This needs one pass over the calibration text for the unchanged model and one pass for each layer. The raw scores are then rank-normalised: the layers are sorted by $r_l$ and layer $l$ receives $s_l = \mathrm{rank}(r_l) / (n - 1)$, where $n$ is the number of layers and tied layers share the average rank. The most sensitive layer therefore has $s_l = 1$ and the most robust has $s_l = 0$. Six other scores are implemented and can be selected in place of the default: the perplexity rise when only layer $l$ is rounded, gradient times weight, Fisher, Taylor, Hessian diagonal and movement scores. The experiments in this thesis use the default score. Perplexity decides where the model is compressed; it is not a guarantee of task accuracy, which is measured separately on the final models.
+This needs one pass over the calibration text for the unchanged model and one pass for each layer. The raw scores are then rank-normalised: the layers are sorted by $r_l$ and layer $l$ receives $s_l = \mathrm{rank}(r_l) / (n - 1)$, where $n$ is the number of layers, $\mathrm{rank}(r_l)$ is the position of layer $l$ in increasing order of $r_l$, counted from 0 to $n - 1$, and tied layers share the average rank. The most sensitive layer therefore has $s_l = 1$ and the most robust has $s_l = 0$. If all $r_l$ are equal, every $s_l$ is set to 0, and a perplexity that is not finite after a layer is bypassed is replaced by the largest representable number, so that the layer is still ranked last. Ranks are used instead of the raw values because one very large $r_l$ would otherwise push all other layers to one end of the scale. Six other scores are implemented and can be selected in place of the default: the perplexity rise when only layer $l$ is rounded, gradient times weight, Fisher, Taylor, Hessian diagonal and movement scores. The experiments in this thesis use the default score. Perplexity decides where the model is compressed; it is not a guarantee of task accuracy, which is measured separately on the final models.
 
 \subsection{Weight Plan}
 \label{sec:ch4-weightplan}
@@ -1170,7 +1170,7 @@ The basic rounding operation is the uniform affine quantizer of Equation~\ref{eq
 \hline
 \textbf{Kind} & \textbf{Techniques} \\
 \hline
-Weights & Round-to-nearest; GPTQ \cite{frantar2023gptq}; AWQ \cite{lin2024awq}; OmniQuant \cite{shao2024omniquant} (learnable weight clipping only); SqueezeLLM \cite{kim2024squeezellm}; SpQR \cite{dettmers2024spqr}; EfficientQAT \cite{chen2025efficientqat} (block-wise step only); QuIP \cite{chee2023quip}; QuIP\# \cite{tseng2024quipsharp}; PB-LLM \cite{shang2023pbllm}; BiLLM \cite{huang2024billm} (Standard only); the 4-bit and 8-bit storage of the bitsandbytes library \\
+Weights & Round-to-nearest; GPTQ \cite{frantar2023gptq}; AWQ \cite{lin2024awq}; OmniQuant \cite{shao2024omniquant} (learnable weight clipping only); SqueezeLLM \cite{kim2024squeezellm}; SpQR \cite{dettmers2024spqr}; EfficientQAT \cite{chen2025efficientqat} (block-wise step only); QuIP \cite{chee2023quip}; QuIP\# \cite{tseng2024quipsharp}; PB-LLM \cite{shang2023pbllm}; BiLLM \cite{huang2024billm} (Standard only); the storage formats of the bitsandbytes library (NF4 for 4-bit layers and the 8-bit integer format for 8-bit layers) \\
 Activations & Round-to-nearest activations; SmoothQuant \cite{xiao2023smoothquant}; QuaRot \cite{ashkboos2024quarot}; SpinQuant \cite{liu2025spinquant}; RPTQ \cite{yuan2023rptq} (Standard only) \\
 \hline
 \end{tabularx}
@@ -1235,7 +1235,7 @@ Perplexity is computed with Equation~\ref{eq:ch2-ppl} over the validation window
 \subsection{Export to the Inference Engines}
 \label{sec:ch4-export}
 
-Table~\ref{tab:ch4-engines} summarises how a model reaches each engine. In every case the per-layer bit widths of the plan are kept in the exported file, and the embeddings and the output head stay in 16-bit floating point.
+A model is measured along two paths. On the simulation path, quantization, pruning and the KV-cache technique all act on one model in Hugging Face Transformers, which gives the Hugging Face perplexity and the task accuracy of the whole pipeline. On the engine path, the weights of the model after quantization and pruning are written into a file for the engine, which gives the file size, the memory, the latency and the perplexity in the engine. A file for an engine holds weights, and the KV-cache techniques change how attention is computed while the model runs and not the weights, so they cannot be stored in it; no measurement made in an engine includes them. Table~\ref{tab:ch4-engines} summarises how a model reaches each engine. In every case the per-layer bit widths of the plan are kept in the exported file, and the embeddings and the output head stay in 16-bit floating point.
 
 \begin{table}[htbp]
 \centering
@@ -1248,7 +1248,7 @@ Table~\ref{tab:ch4-engines} summarises how a model reaches each engine. In every
 \textbf{Engine} & \textbf{Export and measurement} \\
 \hline
 llama.cpp & The model is converted to GGUF \cite{ggml2025gguf} and quantized with llama.cpp's own quantization types, each decoder layer at its planned bit width. Speed is measured with the llama-bench program and perplexity with the llama-perplexity program, which scores the second half of each window. \\
-vLLM, weights only & The model is saved as a GPTQ-format checkpoint with per-layer bit widths of 2, 3, 4 or 8 bits. The weights are re-rounded onto symmetric per-group grids, because vLLM loads only symmetric grids in this format. \\
+vLLM, weights only & The model is saved as a GPTQ-format checkpoint with per-layer bit widths of 2, 3, 4 or 8 bits. The weights are stored as integers with one scale and one zero point for each group of weights, with the group size of the run. They are re-rounded onto symmetric per-group grids, whose scale is set by the largest weight of the group, because vLLM loads only symmetric grids in this format; the grid that a technique used while it rounded, such as a learned clipping range, is not kept. \\
 vLLM, weights and activations & The model is saved as a compressed-tensors checkpoint in which each decoder layer has its own weight bits and activation bits; vLLM rounds the activations while the model runs. \\
 \hline
 \end{tabularx}
@@ -1256,7 +1256,7 @@ vLLM, weights and activations & The model is saved as a compressed-tensors check
 
 vLLM runs in a Python environment of its own, separate from the framework, and is started by the framework as a worker process. There the latency is measured with the same prompt length, number of decoded tokens, warm-up runs and repeats as in Hugging Face: the prefill time is the time of a request that generates one token after the 128-token prompt, and the decode latency is the time of a request that generates 64 tokens minus the prefill time, divided by 63. Prefix caching is switched off so that every prefill is a real one.
 
-Three properties of the exports matter for reading the results in Chapter~5. First, each engine re-rounds the weights onto its own grid, so a perplexity measured in an engine is comparable with other perplexities measured in the same engine, and not with the Hugging Face perplexity. Second, in vLLM the weight-only models and the models with rounded activations run on different kernels: in the experiments of this thesis a weight-only model decodes in about 2~ms per token, while a model with rounded activations decodes in 33 to 43~ms per token. Decode latencies of the two kinds are therefore comparable only within each kind. Third, some models cannot be exported: models rewritten by QuaRot or SpinQuant need a rotation at run time that the export formats do not carry, and the KV-cache techniques of Stage~3 exist only in the Hugging Face model. Models of the path 0 $\rightarrow$ 3 $\rightarrow$ 4 are therefore measured in Hugging Face only.
+Three properties of the exports matter for reading the results in Chapter~5. First, each engine re-rounds the weights onto its own grid, so a perplexity measured in an engine is comparable with other perplexities measured in the same engine, and not with the Hugging Face perplexity. Second, in vLLM the weight-only models and the models with rounded activations run on different kernels: weight-only models run with the compiled kernels of the engine, while models with rounded activations run on a separate set of kernels in eager mode, without compilation and without CUDA graphs, because compiling a model with rounded activations failed in the vLLM version used. In the experiments of this thesis a weight-only model decodes in about 2~ms per token, while a model with rounded activations decodes in 33 to 43~ms per token. Decode latencies of the two kinds are therefore comparable only within each kind. Third, some models cannot be exported: models rewritten by QuaRot or SpinQuant need a rotation at run time that the export formats do not carry, and the KV-cache techniques of Stage~3 exist only in the Hugging Face model. Models of the path 0 $\rightarrow$ 3 $\rightarrow$ 4 are therefore measured in Hugging Face only.
 
 \section{Comparison Protocol}
 \label{sec:ch4-protocol}
@@ -1295,7 +1295,7 @@ Written as a formula, let $x = (t_1, t_2, t_3, \theta)$ be a point of the search
   \min_{x \in \mathcal{X}} \; \bigl(f_1(x), \ldots, f_k(x)\bigr) \quad \text{subject to} \quad P(x) \le P_{\max}, \;\; L(x) \le L_{\max},
   \label{eq:ch4-search}
 \end{equation}
-where the objectives $f_1, \ldots, f_k$ ($k \le 3$) are taken from $P$, $L$ and $S$ in a stated order, $P_{\max} = 11.5$ and $L_{\max} = 2.5$~ms per token.
+where the objectives $f_1, \ldots, f_k$ ($k \le 3$) are taken from $P$, $L$ and $S$ in a stated order, $P_{\max} = 11.5$ and $L_{\max} = 2.5$~ms per token. $L(x)$ is always measured after export, on the model loaded in vLLM. $P(x)$ is measured before export, on the Hugging Face model with all three stages applied, except in the two searches of Chapter~5 that judge the perplexity in vLLM. When $P(x)$ is measured before export, a point can meet the limit in simulation and exceed it after export; this is found when the final model is evaluated in the engines (Section~\ref{sec:ch4-final}), and both values are then reported.
 
 \subsection{Search Space}
 \label{sec:ch4-space}
@@ -1694,7 +1694,7 @@ Mean accuracy & 0.625 & 0.556 & 0.495 & 0.538 & 0.539 \\
 \end{tabularx}
 \end{table}
 
-\textbf{The lowest-perplexity search.} Two of its 30 tries were within both limits. The final model uses OmniQuant on the weights only (sensitivity threshold 0.857, per-channel groups, calibrated on 32 windows of C4), unstructured pruning with a ratio of 0.082 and InfiniGen for the KV cache. Its vLLM file is 0.838~GB, 62 percent smaller than the FP16 file, and it decodes in 1.98~ms per token, 22 percent faster than FP16. Its perplexity is 11.50 in Hugging Face but 13.00 in vLLM, and its mean accuracy is 0.556 against 0.625 for FP16, a relative drop of 11.1 percent.
+\textbf{The lowest-perplexity search.} Two of its 30 tries were within both limits. The final model uses OmniQuant on the weights only (sensitivity threshold 0.857, per-channel groups, calibrated on 32 windows of C4), unstructured pruning with a ratio of 0.082 and InfiniGen for the KV cache. Its vLLM file is 0.838~GB, 62 percent smaller than the FP16 file, and it decodes in 1.98~ms per token, 22 percent faster than FP16. Its perplexity is 11.50 in Hugging Face but 13.00 in vLLM, and its mean accuracy is 0.556 against 0.625 for FP16, a relative drop of 11.1 percent. The difference between the engines comes from the export and not from the KV-cache step: for the same quantized weights without that step the perplexity is 11.25 in Hugging Face and 12.96 in vLLM (Section~\ref{sec:ch5-checks}). The export rounds the weights a second time onto a symmetric grid set by the largest weight of each group, and the clipping ranges that OmniQuant learned are not kept in this step (Section~\ref{sec:ch4-export}); for round-to-nearest the same step raises the perplexity less, from 10.44 to 11.10.
 
 \textbf{The weight-only search.} When Stage~1 was restricted to weight-only techniques, 17 of the 30 tries were within both limits. The final model uses round-to-nearest on the weights only (threshold 0.800, which gives 8 bits to the five layers 0, 1, 2, 7 and 21; groups of 64 weights; calibrated on 128 windows of C4), unstructured pruning with a ratio of 0, so that nothing is removed, and SnapKV for the KV cache. Its vLLM file is 0.898~GB (59 percent smaller than FP16) and it decodes in 2.00~ms per token (21 percent faster). SnapKV runs only in Hugging Face, so the vLLM file, latency and perplexity are of the model without it, and the Hugging Face perplexity and the accuracy are of the model with it. Its perplexity is 11.12 in Hugging Face and 11.10 in vLLM, so this model is within both limits also when the perplexity is judged in vLLM. The two values are close by coincidence: the Hugging Face value includes the KV-cache step and the vLLM value does not (Section~\ref{sec:ch5-checks}). Its mean accuracy is 0.495, a relative drop of 20.8 percent, the largest of the final models, although its perplexity is the lowest of them.
 
@@ -1738,7 +1738,7 @@ Second & Bayesian & 30 & about 190 min & 8 & 0.868~GB at 11.42 \\
 \section{Checks of the Score, the Plan and the Stages}
 \label{sec:ch5-checks}
 
-Three further experiments test the parts of the framework one at a time: whether the sensitivity score predicts the damage of compressing a layer, whether the layers chosen by the score are a better choice than other layers at the same size, and what each stage contributes to the two final models found under both limits. A fourth measures a compressed KV cache in the engines. They were run on the A100; the latencies of the stage ablation come from a separate session, so they are compared only with each other.
+Three further experiments test the parts of the framework one at a time: whether the sensitivity score predicts the damage of compressing a layer, whether the layers chosen by the score are a better choice than other layers at the same size, and what each stage contributes to the two final models found under both limits. A fourth measures a compressed KV cache in the engines. They were run on the A100; the latencies of the stage ablation come from a separate session on another A100 machine, so they are compared only with each other. This is why the FP16 model decodes in 2.54~ms per token in Table~\ref{tab:ch5-finals} and in 2.80 to 2.81~ms in Table~\ref{tab:ch5-ablation}, and the round-to-nearest model in 2.00 and 1.98~ms.
 
 \subsection{Does the Score Predict Compression Damage?}
 
@@ -1751,7 +1751,7 @@ Table~\ref{tab:ch5-equal} compares bit plans of the same size for weight-only qu
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Weight-only quantization in Hugging Face with bit plans of equal size: validation perplexity (FP16: 10.18; lower is better). Plan: 8 bits in the most sensitive layers; inverse: 8 bits in the least sensitive layers; random: range of five random choices of layers. Sizes are the predicted weight memory for round-to-nearest, GPTQ and OmniQuant; for SqueezeLLM they are 0.79, 0.84, 0.94 and 1.12~GB.}
+\caption{Weight-only quantization in Hugging Face with bit plans of equal size: validation perplexity (FP16: 10.18; lower is better). Plan: 8 bits in the most sensitive layers; inverse: 8 bits in the least sensitive layers; random: range of five random choices of layers. The sizes in the header are the predicted Hugging Face weight memory in GB, computed from the bits of the plan and not measured on a file, for round-to-nearest, GPTQ and OmniQuant; for SqueezeLLM they are 0.79, 0.84, 0.94 and 1.12~GB. Round-to-nearest, GPTQ and OmniQuant use groups of 128 weights. This is a separate run from Table~\ref{tab:ch5-quant-wo}, made on another GPU, so the perplexity of a technique can differ in the second decimal between the two tables (GPTQ with 4 bits in every layer: 10.63 here and 10.68 there).}
 \label{tab:ch5-equal}
 \scriptsize
 \setlength{\tabcolsep}{3pt}
@@ -1774,7 +1774,7 @@ Table~\ref{tab:ch5-equalppl} turns the comparison around: for a target perplexit
 \begin{table}[htbp]
 \centering
 \footnotesize
-\caption{Weight-only quantization in Hugging Face at equal perplexity: predicted weight memory in GB of the smallest plan of each kind that reaches the target validation perplexity (smaller is better). The targets are the perplexities of the score plans with 8 bits in 5 and in 11 layers. Inverse and random plans were built with 5 and with 11 layers at 8 bits; none: no such plan reaches the target.}
+\caption{Weight-only quantization in Hugging Face at equal perplexity: predicted Hugging Face weight memory in GB of the smallest plan of each kind that reaches the target validation perplexity (smaller is better). The targets are the perplexities of the score plans with 8 bits in 5 and in 11 layers. The candidates are the plans of Table~\ref{tab:ch5-equal}: inverse and random plans with 5 and with 11 layers at 8 bits and 4 bits in the rest, so every size in this table is one of the sizes of Table~\ref{tab:ch5-equal}; none: no such plan reaches the target.}
 \label{tab:ch5-equalppl}
 \setlength{\tabcolsep}{3pt}
 \renewcommand{\arraystretch}{1.15}
@@ -1793,35 +1793,35 @@ SqueezeLLM & 10.49 & 0.94 & 1.12 & 0.94 & 10.33 & 1.12 & none & none \\
 
 \subsection{Contribution of Each Stage}
 
-Table~\ref{tab:ch5-ablation} repeats the two final models found under both limits with stages left out. The first uses round-to-nearest on the weights only (threshold 0.800, groups of 64) and SnapKV; the second uses OmniQuant on the weights only (threshold 0.857, per-channel groups) and InfiniGen. In the rows with pruning, both are pruned with unstructured pruning at a ratio of 0.082 in the layers below their threshold, which removes 5.6 percent of the weights. The models are built again for this table, so a value can differ in the last digit from Table~\ref{tab:ch5-finals} (11.11 against 11.12 for the first model).
+Table~\ref{tab:ch5-ablation} repeats the two final models found under both limits with stages left out. The first uses round-to-nearest on the weights only (threshold 0.800, groups of 64) and SnapKV; the second uses OmniQuant on the weights only (threshold 0.857, per-channel groups) and InfiniGen. In the rows with pruning, both are pruned with unstructured pruning at a ratio of 0.082 in the layers below their threshold, which removes 5.6 percent of the weights. This ratio is the value that the search chose for the OmniQuant model; the round-to-nearest final model itself has a ratio of 0. The models are built again for this table, so a value can differ in the last digit from Table~\ref{tab:ch5-finals} (11.11 against 11.12 for the first model).
 
 \begin{table}[htbp]
 \centering
 \scriptsize
-\caption{Stage ablation with the settings of the two final models found under both limits. Q: quantization; P: unstructured pruning at a ratio of 0.082; KV: KV-cache technique. Perplexity on the validation set; accuracy measured in Hugging Face. vLLM was measured on the model before the KV-cache step, so rows that differ only in KV share their vLLM values. Lower is better except for accuracy.}
+\caption{Stage ablation with the settings of the two final models found under both limits. Q: quantization; P: unstructured pruning at a ratio of 0.082; KV: KV-cache technique. Perplexity on the validation set; accuracy measured in Hugging Face. vLLM was measured on the model before the KV-cache step, so rows that differ only in KV share their vLLM values. This table was measured in a separate session from Table~\ref{tab:ch5-finals}, so its latencies (FP16: 2.80 and 2.81~ms per token) are compared only within the table. Lower is better except for accuracy.}
 \label{tab:ch5-ablation}
 \renewcommand{\arraystretch}{1.1}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.1cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{1.1cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
 \hline
-\textbf{Row} & \textbf{Stages} & HF perplexity & ARC-Easy & PIQA & Hella\-Swag & Wino\-Grande & Mean accuracy & vLLM file (GB) & Peak memory (GB) & Decode (ms per token) \\
+\textbf{Row} & \textbf{Stages} & HF perplexity & vLLM perplexity & ARC-Easy & PIQA & Hella\-Swag & Wino\-Grande & Mean accuracy & vLLM file (GB) & Peak memory (GB) & Decode (ms per token) \\
 \hline
-\multicolumn{11}{l}{\textbf{Round-to-nearest (threshold 0.800), SnapKV}} \\
-Baseline & none & 10.18 & 0.548 & 0.745 & 0.604 & 0.603 & 0.625 & 2.200 & 3.77 & 2.80 \\
-E1 & Q & 10.44 & 0.548 & 0.739 & 0.598 & 0.609 & 0.624 & 0.898 & 2.45 & 1.98 \\
-E2 & P & 10.18 & 0.548 & 0.746 & 0.606 & 0.605 & 0.626 & 2.200 & 3.77 & 2.82 \\
-E3 & KV & 10.82 & 0.332 & 0.632 & 0.521 & 0.504 & 0.497 & 2.200 & 3.77 & 2.80 \\
-E4 & Q + P & 10.44 & 0.548 & 0.739 & 0.598 & 0.609 & 0.624 & 0.898 & 2.45 & 2.03 \\
-E5 & Q + KV & 11.11 & 0.325 & 0.630 & 0.516 & 0.510 & 0.495 & 0.898 & 2.45 & 1.98 \\
-E6 & Q + P + KV & 11.11 & 0.325 & 0.630 & 0.516 & 0.510 & 0.495 & 0.898 & 2.45 & 2.03 \\
+\multicolumn{12}{l}{\textbf{Round-to-nearest (threshold 0.800), SnapKV}} \\
+Baseline & none & 10.18 & 10.18 & 0.548 & 0.745 & 0.604 & 0.603 & 0.625 & 2.200 & 3.77 & 2.80 \\
+E1 & Q & 10.44 & 11.10 & 0.548 & 0.739 & 0.598 & 0.609 & 0.624 & 0.898 & 2.45 & 1.98 \\
+E2 & P & 10.18 & 10.18 & 0.548 & 0.746 & 0.606 & 0.605 & 0.626 & 2.200 & 3.77 & 2.82 \\
+E3 & KV & 10.82 & 10.18 & 0.332 & 0.632 & 0.521 & 0.504 & 0.497 & 2.200 & 3.77 & 2.80 \\
+E4 & Q + P & 10.44 & 11.10 & 0.548 & 0.739 & 0.598 & 0.609 & 0.624 & 0.898 & 2.45 & 2.03 \\
+E5 & Q + KV & 11.11 & 11.10 & 0.325 & 0.630 & 0.516 & 0.510 & 0.495 & 0.898 & 2.45 & 1.98 \\
+E6 & Q + P + KV & 11.11 & 11.10 & 0.325 & 0.630 & 0.516 & 0.510 & 0.495 & 0.898 & 2.45 & 2.03 \\
 \hline
-\multicolumn{11}{l}{\textbf{OmniQuant (threshold 0.857), InfiniGen}} \\
-Baseline & none & 10.18 & 0.548 & 0.745 & 0.604 & 0.603 & 0.625 & 2.200 & 3.77 & 2.81 \\
-E1 & Q & 11.25 & 0.529 & 0.742 & 0.586 & 0.594 & 0.613 & 0.838 & 2.40 & 2.03 \\
-E2 & P & 10.18 & 0.548 & 0.745 & 0.606 & 0.605 & 0.626 & 2.200 & 3.77 & 2.81 \\
-E3 & KV & 10.36 & 0.464 & 0.694 & 0.584 & 0.505 & 0.562 & 2.200 & 3.77 & 2.81 \\
-E4 & Q + P & 11.25 & 0.529 & 0.742 & 0.586 & 0.594 & 0.613 & 0.838 & 2.40 & 2.09 \\
-E5 & Q + KV & 11.47 & 0.432 & 0.689 & 0.565 & 0.526 & 0.553 & 0.838 & 2.40 & 2.03 \\
-E6 & Q + P + KV & 11.47 & 0.432 & 0.689 & 0.565 & 0.526 & 0.553 & 0.838 & 2.40 & 2.09 \\
+\multicolumn{12}{l}{\textbf{OmniQuant (threshold 0.857), InfiniGen}} \\
+Baseline & none & 10.18 & 10.18 & 0.548 & 0.745 & 0.604 & 0.603 & 0.625 & 2.200 & 3.77 & 2.81 \\
+E1 & Q & 11.25 & 12.96 & 0.529 & 0.742 & 0.586 & 0.594 & 0.613 & 0.838 & 2.40 & 2.03 \\
+E2 & P & 10.18 & 10.18 & 0.548 & 0.745 & 0.606 & 0.605 & 0.626 & 2.200 & 3.77 & 2.81 \\
+E3 & KV & 10.36 & 10.18 & 0.464 & 0.694 & 0.584 & 0.505 & 0.562 & 2.200 & 3.77 & 2.81 \\
+E4 & Q + P & 11.25 & 12.96 & 0.529 & 0.742 & 0.586 & 0.594 & 0.613 & 0.838 & 2.40 & 2.09 \\
+E5 & Q + KV & 11.47 & 12.96 & 0.432 & 0.689 & 0.565 & 0.526 & 0.553 & 0.838 & 2.40 & 2.03 \\
+E6 & Q + P + KV & 11.47 & 12.96 & 0.432 & 0.689 & 0.565 & 0.526 & 0.553 & 0.838 & 2.40 & 2.09 \\
 \hline
 \end{tabularx}
 \end{table}
@@ -1844,7 +1844,7 @@ The final models are compared with published studies that compress the same mode
 \begin{table}[htbp]
 \centering
 \small
-\caption{Hugging Face results on TinyLlama: change against each study's own uncompressed model. Values for other studies are calculated from the numbers reported in the cited papers (perplexity on WikiText-2). The perplexity of this work is the Hugging Face value on the validation set. Lower is better for the change in perplexity; a smaller loss of accuracy is better.}
+\caption{Hugging Face results on TinyLlama: change against each study's own uncompressed model. Values for other studies are calculated from the numbers reported in the cited papers (perplexity on WikiText-2). The perplexity of this work is the Hugging Face value on the validation set, for TinyLlama-1.1B-Chat-v1.0 and windows of 512 tokens. QK-Wanda evaluates windows of 2{,}048 tokens, and Thanos reports the WikiText-2 perplexity of its own uncompressed TinyLlama; the uncompressed values (10.18, 7.77 and 7.97) are therefore not comparable, and only the change against each study's own uncompressed model is compared. Lower is better for the change in perplexity; a smaller loss of accuracy is better.}
 \label{tab:ch5-published}
 \renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{1.7cm}>{\raggedright\arraybackslash}p{1.6cm}}
@@ -1879,10 +1879,40 @@ This section answers the five research questions of Chapter~1 with the evidence 
 
 \textbf{Relation to the five gaps.} The single-stage experiments compare 4-bit, plan-based and 8-bit precision under identical conditions (gap one). The pruning and search results give a rule for the pipeline in these engines: quantize, prune only if the engine can use it, and add a KV-cache technique for memory only after checking task accuracy (gaps two and three). Every result is reported per engine, and the differences between the simulation and the engines are measured (gap four). The plan and the search choose the bit widths, the pruning ratio and the techniques from a stated requirement (gap five).
 
+Table~\ref{tab:ch5-claims} collects the main claims of this chapter, the result that supports or rejects each of them and what follows from it.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Summary of the claims tested in this chapter.}
+\label{tab:ch5-claims}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.0cm}}
+\hline
+\textbf{Claim or hypothesis} & \textbf{Metric or ablation result} & \textbf{Takeaway} \\
+\hline
+Layer sensitivity is uneven & Five of the 22 layers have a score above 10 and two of them above 300; the other 17 are between 1.4 and 5.7 & A few layers need protection \\
+The score predicts the damage of compressing one layer & Spearman correlations of 0.04 to 0.54 & Only a weak to moderate predictor for a single layer \\
+At equal size, the score chooses better layers & Lower perplexity than the inverse plan in 8 of 8 comparisons and than every random plan in 6 of 8 (Table~\ref{tab:ch5-equal}) & Better than inverse and random allocation \\
+At equal perplexity, the score plan is smaller & As small as or smaller than inverse and random plans in every case (Table~\ref{tab:ch5-equalppl}) & Same conclusion from the other side \\
+The plan beats 4 bits in every layer at equal size & Not supported: 8 bits in 5 layers with 3 bits in the rest gives 12.55 against 10.97 for round-to-nearest & The plan trades size for quality \\
+Pruning helps in the engines & Ratio 0.082: no change after 4-bit rounding. Levels of 30 to 50 percent alone: perplexity 10.66 to 14.12, file and latency unchanged & No gain in size or speed without sparse storage or kernels \\
+Quantization gives the gains in the engine & Rows E1 of Table~\ref{tab:ch5-ablation}: file 2.200 to 0.898~GB, mean accuracy 0.624 against 0.625 & Weight-only quantization gives the size and speed gains \\
+The KV-cache step costs accuracy & Rows E3: mean accuracy 0.497 (SnapKV) and 0.562 (InfiniGen) against 0.625, in Hugging Face & The accuracy loss comes from this step, in the harsh setting used here \\
+\hline
+\end{tabularx}
+\end{table}
+
 \section{Limitations of the Evidence}
 \label{sec:ch5-limits}
 
-The results hold for one model, TinyLlama, and each configuration was run once, so small differences between rows should not be over-read. Most techniques are simplified re-implementations (Section~\ref{sec:ch1-scope}), and their numbers are not the numbers of the original methods. Standard and Our method differ in size in the quantization and pruning experiments; the comparisons at equal size are the same-size pruning plan and, for four weight techniques in Hugging Face, the plans of Table~\ref{tab:ch5-equal}. The cache memory of the KV-cache techniques is computed from the plan and not measured in an engine, and the KV-cache techniques could not be exported. The eviction techniques drop tokens while the scored text is still being read, a harsher setting than the published one, so their perplexity and accuracy are results for this setting. Latency was measured at a batch of one with a prompt of 128 tokens and 64 generated tokens, on two GPUs. Accuracy was measured for the final models and for the stage ablation only. In the searches, the number of tries is small compared with the size of the search space, and a search that found no try within the limits does not show that no such configuration exists.
+The limits of the evidence are of three kinds.
+
+\textbf{Simulation and serving engine.} The KV-cache techniques could not be exported, so the three stages are evaluated together only in Hugging Face, and the gains measured in the engines are those of quantization. The cache memory of the KV-cache techniques is computed from the plan and not measured in an engine. The export rounds the weights again, and the searches that gave the final models checked the perplexity limit before export. Task accuracy was measured in Hugging Face and not on the exported models. Most techniques are simplified re-implementations (Section~\ref{sec:ch1-scope}), and their numbers are not the numbers of the original methods.
+
+\textbf{Search budget, repeated runs and models.} In the searches, the number of tries is small compared with the size of the search space, and a search that found no try within the limits does not show that no such configuration exists. Each configuration was run once, so small differences between rows should not be over-read; the latency of the same model differed by up to about 10 percent between sessions (FP16: 2.54 and 2.80~ms per token). The results hold for one model, TinyLlama. Latency was measured at a batch of one with a prompt of 128 tokens and 64 generated tokens, on two GPUs.
+
+\textbf{Perplexity and task accuracy.} The searches used perplexity and latency as limits and not task accuracy, which was measured for the final models and for the stage ablation only. The eviction techniques drop tokens while the scored text is still being read, a harsher setting than the published one, so their perplexity and accuracy are results for this setting. Standard and Our method differ in size in the quantization and pruning experiments; the comparisons at equal size are the same-size pruning plan and, for four weight techniques in Hugging Face, the plans of Table~\ref{tab:ch5-equal}.
 \clearpage
 \chapter{Conclusions and Future Work}
 \label{Chapter6}
@@ -1929,6 +1959,9 @@ Several directions follow from the limitations stated in Section~\ref{sec:ch5-li
   \item \textbf{Other models.} Repeating the experiments on larger models of the Llama family and on models of other families would show whether the findings transfer.
   \item \textbf{Export-aware quantization.} The Hugging Face and the vLLM perplexity differed for the models whose weights are re-rounded during export. Rounding the weights directly onto the grid of the target engine would avoid the second rounding.
   \item \textbf{Accuracy in the requirement.} Adding a task accuracy as a limit or as an objective of the search would address the loss of accuracy seen in every final model.
+  \item \textbf{Quality after export.} Measuring task accuracy on the exported models, and checking the perplexity limit of every search after export, would show how much of the simulated quality reaches the engine.
+  \item \textbf{A score that knows the compression.} Comparing the bypass score with the measured loss of rounding each layer to 4 and 3 bits, and testing a score that combines the two, would show whether the allocation can be made more reliable.
+  \item \textbf{Repeated runs.} Repeating the main searches several times would give the variation between runs.
   \item \textbf{Sparse formats.} Measurements in an engine that stores pruned weights in a sparse format would give pruning a fair test of size and speed.
   \item \textbf{KV cache in the engines.} The compressed caches measured in vLLM and llama.cpp are the engines' own methods, at a batch of one and with short texts. Implementing the KV-cache techniques of the pipeline inside an engine, and testing them with longer contexts and larger batches where the cache is a larger share of the memory, would allow their effect on memory and speed to be measured.
   \item \textbf{Other sensitivity scores.} The framework implements six other scores that were not used in the experiments; comparing the plans they produce is a direct extension.
