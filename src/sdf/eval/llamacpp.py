@@ -28,7 +28,7 @@ from torch import nn
 from sdf.config import EvalConfig
 from sdf.reporting.metrics import METRICS, MetricSpec
 from sdf.eval.keep import keep
-from sdf.eval.worker import run_killing_group
+from sdf.eval.worker import off_gpu, run_killing_group
 from sdf.stage0.planner import CompressionPlan
 from sdf.utils.logging import get_logger
 
@@ -194,12 +194,13 @@ def measure(model: nn.Module, tokenizer: Any, plan: CompressionPlan | None, val:
             _run([_exe(cfg, "llama-quantize"), *opts, gguf, d / "q.gguf", ftype])
             gguf.unlink()
             gguf = d / "q.gguf"
-        out = {"llamacpp_size_gb": gguf.stat().st_size / 1e9, **_bench(cfg, gguf)}
-        for name, w in (("val", val), ("heldout", held)):
-            out[f"llamacpp_ppl_{name}"], kv_gb = _perplexity(cfg, gguf, tokenizer.decode(w.flatten()), len(w),
-                                                             d / f"{name}.txt")
-            if kv_gb is not None:
-                out["llamacpp_kv_cache_gb"] = kv_gb
+        with off_gpu(model):  # llama.cpp's CUDA build needs the card's memory too
+            out = {"llamacpp_size_gb": gguf.stat().st_size / 1e9, **_bench(cfg, gguf)}
+            for name, w in (("val", val), ("heldout", held)):
+                out[f"llamacpp_ppl_{name}"], kv_gb = _perplexity(cfg, gguf, tokenizer.decode(w.flatten()), len(w),
+                                                                 d / f"{name}.txt")
+                if kv_gb is not None:
+                    out["llamacpp_kv_cache_gb"] = kv_gb
         if plan is not None:
             keep("llamacpp", gguf)
     log.info("llama.cpp: %s", ", ".join(f"{k}={v:.4g}" for k, v in out.items()))

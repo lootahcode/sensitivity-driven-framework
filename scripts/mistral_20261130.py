@@ -22,8 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 MODEL = "mistralai/Mistral-7B-v0.3"
-BASELINE_RUN = "20261130-colab-a100-mistral7b-v0.3-fp16"
-SEARCH_RUN = "20261130-colab-a100-mistral7b-v0.3-acc-lat-b{budget}"
+# 500 questions per task in each try and in the FP16 baseline the limits come from; the final model gets the full sets
+# (Mohammad, 2026-11-30, "A": a try's accuracy after Stage 3 on the full sets took ~2 h of a ~3 h try)
+TRY_QUESTIONS = 500
+BASELINE_RUN = "20261130-colab-a100-mistral7b-v0.3-fp16-q500"
+SEARCH_RUN = "20261130-colab-a100-mistral7b-v0.3-acc-lat-q500-b{budget}"
 ACC_DROP = 0.20  # accuracy at most 20% below FP16's (relative)
 SIZE_SHARE = 0.5  # size at most half of FP16's
 OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
@@ -65,14 +68,12 @@ def baseline(run_id: str | None = None, inject: dict[str, Any] | None = None) ->
     from sdf.search import evaluate, technique_space
     from sdf.search_space import NO_QUANT
 
-    base = main.build_config()
-    per_try = base.search.accuracy_try_limit if base.search.accuracy_try_limit is not None else base.eval.downstream_limit
     cfg = _cfg(run_id or BASELINE_RUN, **_no_limits(), **{
         "search.joint_plan": False, "search.stage1_methods": [NO_QUANT], "search.stage2_methods": ["unstructured_prune"],
         "search.stage3_methods": ["none"], "eval.downstream_tasks": list(main.SEARCH_ACCURACY_TASKS),
-        # the same questions per task as each try (search.accuracy_try_limit, else eval.downstream_limit), so the
+        # the same questions per task as each try, so the
         # accuracy limit compares like with like
-        "eval.downstream_limit": per_try})
+        "eval.downstream_limit": TRY_QUESTIONS})
     if not cfg.eval.vllm_python:
         raise SystemExit("needs vLLM: set main.VLLM_PYTHON")
     ctx = start_run(cfg)
@@ -106,6 +107,7 @@ def search(budget: str, run_id: str | None = None, baseline_json: str | None = N
     fp16 = json.loads(path.read_text(encoding="utf-8"))
     cfg = _cfg(run_id or SEARCH_RUN.format(budget=budget), **{
         **_no_limits(), **limits_from_baseline(fp16["metrics"]),
+        "search.accuracy_try_limit": TRY_QUESTIONS, "eval.downstream_limit": None,  # final model: full sets
         "search.stage1_methods": STAGE1, "search.extra_stage1": [], "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": OBJECTIVES,
         "search.latency_metric": "vllm_decode_ms_per_token",
         "stage0.joint_refine_rounds": main.SEARCH_REFINE_ROUNDS})

@@ -8,6 +8,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +40,41 @@ def run_killing_group(cmd: list[str], timeout: float, **kw) -> subprocess.Comple
             p.communicate()
             raise
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+@contextlib.contextmanager
+def off_gpu(model):
+    """`model` on the CPU, with the graphics card's cached memory released, while another program (vLLM, llama.cpp)
+    uses the card; moved back afterwards. Colab, 2026-11-30: on a 40 GB A100 vLLM ran out of memory on Mistral-7B
+    because this process still held the 14.5 GB model plus the memory cached while building it (38 GB in all)."""
+    import gc
+
+    import torch
+
+    params = getattr(model, "parameters", None)  # a stand-in object (tests) has none: nothing to move
+    device = next(iter(params()), torch.empty(0)).device if params else torch.device("cpu")
+    if device.type != "cuda":
+        yield
+        return
+    before = torch.cuda.memory_reserved(device)
+    try:  # a move cut short (Colab's stop button) is moved back whole below
+        model.to("cpu")
+        gc.collect()
+        torch.cuda.empty_cache()
+        log.info("model off the graphics card for another program: this process holds %.1f GB of it (was %.1f GB)",
+                 torch.cuda.memory_reserved(device) / 1e9, before / 1e9)
+        yield
+    finally:
+        for wait in (0, 5, 15, 30):  # the other program's processes may still be releasing the card
+            time.sleep(wait)
+            try:
+                model.to(device)
+                break
+            except torch.OutOfMemoryError:
+                log.warning("moving the model back to the graphics card ran out of memory; trying again")
+                torch.cuda.empty_cache()
+        else:
+            model.to(device)  # the last try: its error says why
 
 
 def run_worker(python: str, worker: str, args: dict[str, Any], tmp: Path, error: type[Exception]) -> dict[str, Any]:

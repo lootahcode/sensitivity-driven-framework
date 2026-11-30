@@ -50,7 +50,7 @@ def test_baseline_measures_the_uncompressed_point_and_writes_the_limits(M, monke
     assert (p["stage1_method"], p["prune_ratio_aggressive"], p["stage3_method"]) == (NO_QUANT, 0.0, "none")
     assert cfg.model.name == "mistralai/Mistral-7B-v0.3" and cfg.stage0.profile_dtype == "bfloat16"
     assert cfg.eval.downstream_tasks == ["arc_easy", "piqa", "hellaswag", "winogrande"]
-    assert cfg.eval.downstream_limit is None and cfg.requirement.min_accuracy is None
+    assert cfg.eval.downstream_limit == 500 and cfg.requirement.min_accuracy is None  # as each try
     assert json.loads(out.read_text())["limits"]["requirement.target_memory_gb"] == pytest.approx(7.0)
 
 
@@ -63,11 +63,12 @@ def test_search_runs_mobo_on_accuracy_and_vllm_latency_under_the_limits(M, monke
     monkeypatch.setattr(search, "run_search", lambda ctx, **kw: seen.setdefault("cfg", ctx.cfg))
     M.search("30", baseline_json=str(b))
     cfg = seen["cfg"]
-    assert cfg.run.run_id == "20261130-colab-a100-mistral7b-v0.3-acc-lat-b30"
+    assert cfg.run.run_id == "20261130-colab-a100-mistral7b-v0.3-acc-lat-q500-b30"
     assert cfg.search.objectives == ["downstream_acc_mean", "vllm_decode_ms_per_token"]
     assert cfg.search.searchers == ["mobo"] and cfg.search.budget == 30
     assert cfg.search.stage1_methods == ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
     assert cfg.search.extra_stage1 == []
+    assert cfg.search.accuracy_try_limit == 500 and cfg.eval.downstream_limit is None  # final model: full sets
     assert cfg.search.latency_metric == "vllm_decode_ms_per_token"
     r = cfg.requirement
     assert (r.min_accuracy, r.target_latency_ms, r.target_memory_gb) == (pytest.approx(0.56), 8.0, pytest.approx(7.0))
@@ -95,14 +96,11 @@ def test_baseline_point_fits_main_py_search_ranges(M, monkeypatch, small_cfg):
     assert out["metrics"]["downstream_acc_mean"] == 0.7
 
 
-def test_baseline_uses_the_tries_questions_per_task(M, monkeypatch, small_cfg):
-    import main
+def test_baseline_uses_the_tries_questions_per_task(M, monkeypatch):
     from sdf import search
 
-    monkeypatch.setattr(main, "build_config", lambda: small_cfg.with_overrides({
-        "eval.vllm_python": "stand-in", "search.accuracy_try_limit": 500}))
     seen = {}
     monkeypatch.setattr(search, "evaluate", lambda ctx, point, **kw: seen.setdefault("cfg", ctx.cfg) and
                         {"metrics": FP16, "dir": "x"})
     M.baseline()
-    assert seen["cfg"].eval.downstream_limit == 500
+    assert seen["cfg"].eval.downstream_limit == M.TRY_QUESTIONS == 500
