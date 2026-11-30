@@ -68,3 +68,22 @@ def test_a_real_model_gives_the_same_output_after_the_round_trip(tiny_llama):
     assert m.lm_head.weight is m.model.embed_tokens.weight
     with torch.no_grad():
         assert torch.equal(m(ids).logits, before)
+
+
+def test_moving_back_retries_while_the_other_program_still_holds_the_card(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda device=None: 0)
+    monkeypatch.setattr(worker.time, "sleep", lambda s: None)
+    m = _OnCuda()
+    fails = iter([True, True, False])
+    real_to = m.to
+
+    def to(device):
+        if str(device) != "cpu" and next(fails):
+            raise torch.OutOfMemoryError("busy")
+        return real_to(device)
+
+    m.to = to
+    with worker.off_gpu(m):
+        pass
+    assert m.moves == ["cpu", "cuda:0"]  # the third move back worked

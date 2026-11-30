@@ -8,6 +8,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,15 +57,24 @@ def off_gpu(model):
         yield
         return
     before = torch.cuda.memory_reserved(device)
-    model.to("cpu")
-    gc.collect()
-    torch.cuda.empty_cache()
-    log.info("model off the graphics card for another program: this process holds %.1f GB of it (was %.1f GB)",
-             torch.cuda.memory_reserved(device) / 1e9, before / 1e9)
-    try:
+    try:  # a move cut short (Colab's stop button) is moved back whole below
+        model.to("cpu")
+        gc.collect()
+        torch.cuda.empty_cache()
+        log.info("model off the graphics card for another program: this process holds %.1f GB of it (was %.1f GB)",
+                 torch.cuda.memory_reserved(device) / 1e9, before / 1e9)
         yield
     finally:
-        model.to(device)
+        for wait in (0, 5, 15, 30):  # the other program's processes may still be releasing the card
+            time.sleep(wait)
+            try:
+                model.to(device)
+                break
+            except torch.OutOfMemoryError:
+                log.warning("moving the model back to the graphics card ran out of memory; trying again")
+                torch.cuda.empty_cache()
+        else:
+            model.to(device)  # the last try: its error says why
 
 
 def run_worker(python: str, worker: str, args: dict[str, Any], tmp: Path, error: type[Exception]) -> dict[str, Any]:
