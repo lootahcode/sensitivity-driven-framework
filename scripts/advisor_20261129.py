@@ -157,15 +157,16 @@ def kvbench(run_id: str | None = None, export_dir: str | None = None, windows: l
             raise SystemExit(f"no kept vLLM / GGUF files in {kept}: run export first")
         for label, vkv, lkv in BENCH_KV:
             base = {"model": name, "row": row, "kv_cache": label}
-            try:
-                r = _vllm(cfg.eval.vllm_python, {
-                    "mode": "kvbench", "model_dir": str(kept / "vllm" / "model"), "kv_cache_dtype": vkv,
-                    "contexts": list(CONTEXTS), "batches": list(BATCHES), "new_tokens": NEW_TOKENS,
-                    "windows": windows, "kv_cache_memory_bytes": BENCH_CACHE_BYTES, "warmup": 1, "repeats": 3})
-                rows += [{**base, "engine": "vLLM", "kv_type": vkv, **x, "kv_cache_tokens": r["kv_cache_tokens"]}
-                         for x in r["rows"]]
-            except VLLMError as e:
-                rows.append({**base, "engine": "vLLM", "kv_type": vkv, "error": str(e)})
+            for c in CONTEXTS:  # one vLLM per context: a context that fails takes only its own rows with it
+                try:
+                    r = _vllm(cfg.eval.vllm_python, {
+                        "mode": "kvbench", "model_dir": str(kept / "vllm" / "model"), "kv_cache_dtype": vkv,
+                        "contexts": [c], "batches": list(BATCHES), "new_tokens": NEW_TOKENS, "windows": windows,
+                        "kv_cache_memory_bytes": BENCH_CACHE_BYTES, "warmup": 1, "repeats": 3})
+                    rows += [{**base, "engine": "vLLM", "kv_type": vkv, **x, "kv_cache_tokens": r["kv_cache_tokens"]}
+                             for x in r["rows"]]
+                except VLLMError as e:
+                    rows.append({**base, "engine": "vLLM", "kv_type": vkv, "context": c, "error": str(e)})
             lcfg = replace(cfg.eval, llamacpp_kv_cache_type=lkv)
             for c in CONTEXTS:
                 for b in BATCHES:

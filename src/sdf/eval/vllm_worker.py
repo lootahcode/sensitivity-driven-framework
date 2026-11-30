@@ -105,12 +105,23 @@ def decode_tokens_per_s(batch: int, new_tokens: int, full_s: float, prefill_s: f
     return batch * (new_tokens - 1) / (full_s - prefill_s)
 
 
+def long_positions(model_dir: str, max_len: int) -> dict:
+    """LLM() arguments for sequences longer than the model's max_position_embeddings: vLLM sizes its rotary-position
+    table from that number, so a position past it indexes outside the table (Colab, 2026-11-30: a CUDA device-side
+    assert in every 4096-token run). The table is built to max_len instead, with the same rotary formula; {} when
+    the model is long enough."""
+    with open(os.path.join(model_dir, "config.json"), encoding="utf-8") as f:
+        trained = json.load(f).get("max_position_embeddings")
+    return {"hf_overrides": {"max_position_embeddings": max_len}} if trained and max_len > trained else {}
+
+
 def kvbench(args: dict) -> dict:
     """Mode "kvbench" (advisor feedback 2026-11-29): speed and cache use for every (context, batch) of args contexts
     x batches, writing new_tokens per sequence, at args kv_cache_dtype. args windows: at least max(batches) different
     token lists of at least max(contexts) tokens (no two sequences share a prompt). Contexts above the model's trained
-    length (TinyLlama: 2048) are allowed (VLLM_ALLOW_LONG_MAX_MODEL_LEN): the text written there is not meaningful,
-    but the time and memory are what a cache of that many tokens costs."""
+    length (TinyLlama: 2048) are allowed (VLLM_ALLOW_LONG_MAX_MODEL_LEN, and max_position_embeddings raised, see
+    long_positions): the text written there is not meaningful, but the time and memory are what a cache of that many
+    tokens costs."""
     import torch
 
     os.environ.setdefault("VLLM_ALLOW_LONG_MAX_MODEL_LEN", "1")  # read when the engine checks max_model_len
@@ -121,8 +132,9 @@ def kvbench(args: dict) -> dict:
     extra = {"kv_cache_dtype": args["kv_cache_dtype"]} if args.get("kv_cache_dtype", "auto") != "auto" else {}
     # every batch's prompts in one step, so no sequence starts writing while others are still reading (the decode
     # time would then hide inside the prefill time and the speed read too high)
-    llm = _llm(args, max(ctxs) + new + 8, max_num_seqs=max(256, max(batches)),
-               max_num_batched_tokens=max(ctxs) * max(batches), **extra)
+    max_len = max(ctxs) + new + 8
+    llm = _llm(args, max_len, max_num_seqs=max(256, max(batches)),
+               max_num_batched_tokens=max(ctxs) * max(batches), **long_positions(args["model_dir"], max_len), **extra)
     cc = llm.llm_engine.vllm_config.cache_config
     capacity = float(cc.num_gpu_blocks * cc.block_size)
     per_token = args.get("kv_cache_memory_bytes", KV_BYTES) / capacity
