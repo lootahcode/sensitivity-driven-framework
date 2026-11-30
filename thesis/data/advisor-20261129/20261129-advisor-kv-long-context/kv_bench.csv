@@ -1,0 +1,41 @@
+model,row,kv_cache,engine,kv_type,error,context,batch,new_tokens,prefill_tokens_per_s,decode_tokens_per_s,total_s,kv_cache_gb
+rtn_snapkv,E1,16-bit KV cache,vLLM,auto,"vllm_worker failed (-6): frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7d8060563bfd in /content/vllm-venv/lib/python3.12/site-packages/torch/lib/libc10.so)",,,,,,,
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,512,1,128,6271.28,469.84,0.354,0.017301504
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,512,8,128,18435.42,2745.43,0.595,0.138412032
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,512,32,128,22592.76,4786.43,1.581,0.553648128
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,2048,1,128,13797.01,456.75,0.429,0.051904512
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,2048,8,128,21815.03,2524.12,1.157,0.415236096
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,2048,32,128,23220.24,4077.03,3.827,1.660944384
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,4096,1,128,16900.9,439.46,0.534,0.098041856
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,4096,8,128,21875.52,2269.24,1.949,0.784334848
+rtn_snapkv,E1,16-bit KV cache,llama.cpp,f16,,4096,32,128,22673.6,3535.23,6.939,3.137339392
+rtn_snapkv,E1,compressed KV cache,vLLM,fp8,"vllm_worker failed (-6): frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7efe55f63bfd in /content/vllm-venv/lib/python3.12/site-packages/torch/lib/libc10.so)",,,,,,,
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,512,1,128,6056.38,428.15,0.383,0.00486539264
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,512,8,128,17955.86,2274.0,0.678,0.03892314112
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,512,32,128,21480.2,3666.61,1.88,0.155713536
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,2048,1,128,12898.76,410.42,0.471,0.01459617792
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,2048,8,128,20726.2,1818.43,1.354,0.11679039488
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,2048,32,128,22231.89,2676.82,4.478,0.467140608
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,4096,1,128,16434.29,389.09,0.578,0.0275775488
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,4096,8,128,20853.18,1485.78,2.261,0.22059941888
+rtn_snapkv,E1,compressed KV cache,llama.cpp,q4_0,,4096,32,128,21595.37,1972.67,8.146,0.882376704
+omniquant_infinigen,E4,16-bit KV cache,vLLM,auto,"vllm_worker failed (-6): frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x7fac19963bfd in /content/vllm-venv/lib/python3.12/site-packages/torch/lib/libc10.so)",,,,,,,
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,512,1,128,6202.53,475.04,0.352,0.017301504
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,512,8,128,18630.38,2766.39,0.59,0.138412032
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,512,32,128,22476.9,4763.98,1.589,0.553648128
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,2048,1,128,13662.72,462.23,0.427,0.051904512
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,2048,8,128,21749.66,2531.36,1.158,0.415236096
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,2048,32,128,23194.87,4157.48,3.811,1.660944384
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,4096,1,128,16922.61,443.45,0.531,0.098041856
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,4096,8,128,21862.97,2289.21,1.946,0.784334848
+omniquant_infinigen,E4,16-bit KV cache,llama.cpp,f16,,4096,32,128,22583.33,3536.53,6.962,3.137339392
+omniquant_infinigen,E4,compressed KV cache,vLLM,fp8,"vllm_worker failed (-6): frame #0: c10::Error::Error(c10::SourceLocation, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >) + 0x9d (0x78dfc7b63bfd in /content/vllm-venv/lib/python3.12/site-packages/torch/lib/libc10.so)",,,,,,,
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,512,1,128,5931.14,431.93,0.383,0.00486539264
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,512,8,128,17784.57,2287.7,0.678,0.03892314112
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,512,32,128,21735.81,3723.83,1.854,0.155713536
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,2048,1,128,13326.13,419.14,0.459,0.01459617792
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,2048,8,128,20806.72,1849.13,1.341,0.11679039488
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,2048,32,128,22098.46,2687.89,4.49,0.467140608
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,4096,1,128,16329.72,392.78,0.577,0.0275775488
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,4096,8,128,20953.5,1486.91,2.253,0.22059941888
+omniquant_infinigen,E4,compressed KV cache,llama.cpp,q4_0,,4096,32,128,21701.02,1972.21,8.117,0.882376704
