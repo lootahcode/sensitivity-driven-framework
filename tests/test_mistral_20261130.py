@@ -66,6 +66,8 @@ def test_search_runs_mobo_on_accuracy_and_vllm_latency_under_the_limits(M, monke
     assert cfg.run.run_id == "20261130-colab-a100-mistral7b-v0.3-acc-lat-b30"
     assert cfg.search.objectives == ["downstream_acc_mean", "vllm_decode_ms_per_token"]
     assert cfg.search.searchers == ["mobo"] and cfg.search.budget == 30
+    assert cfg.search.stage1_methods == ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
+    assert cfg.search.extra_stage1 == []
     assert cfg.search.latency_metric == "vllm_decode_ms_per_token"
     r = cfg.requirement
     assert (r.min_accuracy, r.target_latency_ms, r.target_memory_gb) == (pytest.approx(0.56), 8.0, pytest.approx(7.0))

@@ -27,6 +27,9 @@ SEARCH_RUN = "20261130-colab-a100-mistral7b-v0.3-acc-lat-b{budget}"
 ACC_DROP = 0.20  # accuracy at most 20% below FP16's (relative)
 SIZE_SHARE = 0.5  # size at most half of FP16's
 OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
+# weight-only techniques only (Mohammad, 2026-11-30, "ok yes"): the WxAy rows run in vLLM eager mode at 35-42 ms per
+# token on TinyLlama against ~2 ms, so they cannot beat FP16 speed; no extra SpQR/QuIP/QuIP# tries (WxAy too)
+STAGE1 = ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
 
 
 def _cfg(run_id: str, **over: Any):
@@ -103,7 +106,7 @@ def search(budget: str, run_id: str | None = None, baseline_json: str | None = N
     fp16 = json.loads(path.read_text(encoding="utf-8"))
     cfg = _cfg(run_id or SEARCH_RUN.format(budget=budget), **{
         **_no_limits(), **limits_from_baseline(fp16["metrics"]),
-        "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": OBJECTIVES,
+        "search.stage1_methods": STAGE1, "search.extra_stage1": [], "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": OBJECTIVES,
         "search.latency_metric": "vllm_decode_ms_per_token",
         "stage0.joint_refine_rounds": main.SEARCH_REFINE_ROUNDS})
     return run_search(start_run(cfg), **(inject or {}))
