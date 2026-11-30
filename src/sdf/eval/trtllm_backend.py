@@ -26,7 +26,7 @@ from torch import nn
 from sdf.config import EvalConfig
 from sdf.eval import gptq_export
 from sdf.eval.keep import keep
-from sdf.eval.worker import run_worker
+from sdf.eval.worker import off_gpu, run_worker
 from sdf.reporting.metrics import METRICS, MetricSpec
 from sdf.stage0.planner import CompressionPlan
 from sdf.stage0.sensitivity import find_decoder_layers
@@ -115,7 +115,8 @@ def measure(model: nn.Module, tokenizer: Any, plan: CompressionPlan | None, val:
                 "val": val.tolist(), "heldout": held.tolist(), "warmup": cfg.latency_warmup,
                 "repeats": cfg.latency_repeats, "prompt_len": cfg.latency_prompt_len,
                 "decode_tokens": cfg.latency_decode_tokens}
-        out = run_worker(cfg.trtllm_python, "trtllm_worker.py", args, d, TRTLLMError)
+        with off_gpu(model):  # TensorRT-LLM needs the card's memory too
+            out = run_worker(cfg.trtllm_python, "trtllm_worker.py", args, d, TRTLLMError)
         if plan is not None:  # the checkpoint and the engine built from it
             keep("trtllm", d / "model", d / "engine")
     log.info("TensorRT-LLM: %s", ", ".join(f"{k}={v:.4g}" for k, v in out.items() if isinstance(v, float)))

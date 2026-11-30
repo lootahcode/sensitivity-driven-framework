@@ -51,3 +51,20 @@ class _nothing:
 
     def __exit__(self, *a):
         return False
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a graphics card")
+def test_a_real_model_gives_the_same_output_after_the_round_trip(tiny_llama):
+    """Weights, buffers (rotary) and tied embeddings survive CPU and back (run in the GPU suite)."""
+    m = tiny_llama.to("cuda").eval()
+    m.config.tie_word_embeddings = True
+    m.tie_weights()
+    ids = torch.arange(10, device="cuda")[None]
+    with torch.no_grad():
+        before = m(ids).logits
+    with worker.off_gpu(m):
+        assert all(p.device.type == "cpu" for p in m.parameters())
+    assert all(p.device.type == "cuda" for p in m.parameters())
+    assert m.lm_head.weight is m.model.embed_tokens.weight
+    with torch.no_grad():
+        assert torch.equal(m(ids).logits, before)
