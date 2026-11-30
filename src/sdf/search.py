@@ -314,7 +314,8 @@ class Recorder:
         self.trials.append(t)
         log.info("search %s #%d (%d windows): %s -> %s", self.searcher, t["n"], windows,
                  {k: v for k, v in point.items() if k.endswith("_method")},  # a per-stage search has one
-                 "failed: " + str(t["error"]) if not ok else dict(zip(self.objectives, values), met=t["met"]))
+                 "failed: " + str(t["error"]) if not ok else {**{o: t["metrics"].get(o) for o in self.objectives},
+                                                              "met": t["met"]})
         return t
 
 

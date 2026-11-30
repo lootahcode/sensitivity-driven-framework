@@ -20,7 +20,7 @@ from sdf.utils.logging import get_logger
 
 log = get_logger(__name__)
 
-_SHOWN = ("ppl_val", "ppl_heldout", "predicted_weight_memory_gb", "vllm_decode_ms_per_token", "vllm_ppl_val",
+_SHOWN = ("downstream_acc_mean", "ppl_val", "ppl_heldout", "predicted_weight_memory_gb", "vllm_decode_ms_per_token", "vllm_ppl_val",
           "vllm_size_gb", "decode_ms_per_token_mean", "avg_bits_per_weight", "avg_activation_bits",
           "decoder_weights_removed", "predicted_kv_memory_gb")
 
@@ -242,7 +242,7 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
             "",
             "## Accuracy of the final model", "",
             "**What this shows:** how many test questions the best final model still answers correctly, next to "
-            "the uncompressed TinyLlama. **What it means:** a small change says the compression kept the model's "
+            "the uncompressed model. **What it means:** a small change says the compression kept the model's "
             "ability; a large drop says the lower perplexity did not carry over to answering questions."
             + (f" Here accuracy was also a limit: every try was tested and had to reach a mean of at least "
                f"{cfg.requirement.min_accuracy}." if cfg.requirement.min_accuracy is not None else ""), "",
@@ -348,10 +348,11 @@ def _plots(d: Path, trials, front, objectives, memory, comparison) -> dict[str, 
     for x in [o for o in dict.fromkeys([memory, *objectives]) if o != "ppl_val"]:  # each against perplexity
         fig, ax = plt.subplots(figsize=(6, 4))
         for name, c in colors.items():
-            pts = [t for t in ok if t["searcher"] == name and t["metrics"].get(x) is not None]
+            pts = [t for t in ok if t["searcher"] == name and t["metrics"].get(x) is not None
+                   and t["metrics"].get("ppl_val") is not None]
             ax.scatter([t["metrics"][x] for t in pts], [t["metrics"]["ppl_val"] for t in pts], c=c, label=name,
                        alpha=0.6, marker="o")
-        pts = [t for t in front if t["metrics"].get(x) is not None]
+        pts = [t for t in front if t["metrics"].get(x) is not None and t["metrics"].get("ppl_val") is not None]
         ax.scatter([t["metrics"][x] for t in pts], [t["metrics"]["ppl_val"] for t in pts], facecolors="none",
                    edgecolors="black", s=120, label="best trade-off")
         ax.set_xlabel(f"{label(x)} ({_better(x)})")

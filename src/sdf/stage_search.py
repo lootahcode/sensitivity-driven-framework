@@ -208,6 +208,8 @@ def run_stage_search(ctx: RunContext, model_factory: Callable | None = None, tok
             or req.target_vllm_ppl is not None) and not ctx.cfg.eval.vllm_python:
         raise ValueError("a limit checked on a vLLM metric needs vLLM: set eval.vllm_python (Colab), or no pair can "
                          "meet it")
+    if set(ctx.cfg.search.objectives) & {"downstream_acc_mean"}:
+        raise ValueError("downstream_acc_mean is a goal only in MODE 'search': the per-stage search measures no accuracy")
     if req.min_accuracy is not None:
         raise ValueError("requirement.min_accuracy is only checked by MODE 'search' (its tries run the accuracy "
                          "tasks); the per-stage search measures no accuracy, so no pair could meet it")

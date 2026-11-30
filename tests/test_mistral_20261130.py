@@ -91,3 +91,16 @@ def test_baseline_point_fits_main_py_search_ranges(M, monkeypatch, small_cfg):
     assert seen["point"]["sensitive_threshold"] == 0.8
     assert out["limits"] is None and "vllm_decode_ms_per_token" in out["limits_error"]  # written, not lost
     assert out["metrics"]["downstream_acc_mean"] == 0.7
+
+
+def test_baseline_uses_the_tries_questions_per_task(M, monkeypatch, small_cfg):
+    import main
+    from sdf import search
+
+    monkeypatch.setattr(main, "build_config", lambda: small_cfg.with_overrides({
+        "eval.vllm_python": "stand-in", "search.accuracy_try_limit": 500}))
+    seen = {}
+    monkeypatch.setattr(search, "evaluate", lambda ctx, point, **kw: seen.setdefault("cfg", ctx.cfg) and
+                        {"metrics": FP16, "dir": "x"})
+    M.baseline()
+    assert seen["cfg"].eval.downstream_limit == 500

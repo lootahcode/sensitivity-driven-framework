@@ -62,10 +62,14 @@ def baseline(run_id: str | None = None, inject: dict[str, Any] | None = None) ->
     from sdf.search import evaluate, technique_space
     from sdf.search_space import NO_QUANT
 
+    base = main.build_config()
+    per_try = base.search.accuracy_try_limit if base.search.accuracy_try_limit is not None else base.eval.downstream_limit
     cfg = _cfg(run_id or BASELINE_RUN, **_no_limits(), **{
         "search.joint_plan": False, "search.stage1_methods": [NO_QUANT], "search.stage2_methods": ["unstructured_prune"],
         "search.stage3_methods": ["none"], "eval.downstream_tasks": list(main.SEARCH_ACCURACY_TASKS),
-        "eval.downstream_limit": None})
+        # the same questions per task as each try (search.accuracy_try_limit, else eval.downstream_limit), so the
+        # accuracy limit compares like with like
+        "eval.downstream_limit": per_try})
     if not cfg.eval.vllm_python:
         raise SystemExit("needs vLLM: set main.VLLM_PYTHON")
     ctx = start_run(cfg)

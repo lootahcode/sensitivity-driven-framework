@@ -82,3 +82,10 @@ def test_every_try_runs_the_accuracy_tasks_when_accuracy_is_a_goal(cfg, tokenize
         search.run_search(start_run(cfg.with_overrides({"search.accuracy_tasks": ["arc_easy"]})), tokenizer=tokenizer,
                           text_loader=fake_texts)
     assert seen == [["arc_easy"]]  # no min_accuracy set: the goal alone makes every try run the tasks
+
+
+def test_the_per_stage_search_refuses_the_accuracy_goal(cfg):
+    from sdf.stage_search import run_stage_search
+
+    with pytest.raises(ValueError, match="downstream_acc_mean"):
+        run_stage_search(start_run(cfg.with_overrides({"requirement.target_memory_gb": 1.0})))
