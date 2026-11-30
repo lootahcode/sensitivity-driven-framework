@@ -69,18 +69,25 @@ class EvalConfig:
     # (llama-quantize, llama-bench, llama-perplexity) and the path of its convert_hf_to_gguf.py. None = not measured.
     llamacpp_dir: str | None = None
     llamacpp_convert: str | None = None
+    # llama.cpp's own key/value cache storage (--cache-type-k/-v, both the same; Mohammad, 2026-11-23: measure the
+    # engines' own KV-cache methods for real). A quantized value cache needs flash attention, which llama.cpp's
+    # default (auto) turns on. Default = every earlier run; it then stays out of every cache key.
+    llamacpp_kv_cache_type: str = "f16"
     # vLLM backend (Stage 1 and Stage 2 rows; sdf/eval/vllm_backend.py): the Python that has vLLM installed (Linux
     # only). None = not measured.
     vllm_python: str | None = None
     # Share of the GPU vLLM may claim at start-up (vLLM refuses to start when less is free). None = what is free
     # when it starts, minus 2%, at most 0.92 (vllm_worker.memory_share). Changes no measured number.
     vllm_gpu_memory_utilization: float | None = None
+    # vLLM's own key/value cache storage (kv_cache_dtype: "auto" = the model's 16 bits, or "fp8"/"fp8_e4m3"/
+    # "fp8_e5m2"). Default = every earlier run; it then stays out of every cache key.
+    vllm_kv_cache_dtype: str = "auto"
     # TensorRT-LLM backend (Stage 1 and Stage 2 rows; sdf/eval/trtllm_backend.py): the Python that has
     # TensorRT-LLM (Linux only).
     trtllm_python: str | None = None
     # Downstream multiple-choice tasks (lm-evaluation-harness task names); empty = not measured.
     downstream_tasks: list[str] = field(default_factory=list)
-    downstream_limit: int | None = None  # questions per task (None = all)
+    downstream_limit: int | dict[str, int] | None = None  # questions per task (None = all), or {task: number}
     downstream_batch_size: int = 8
 
     def __post_init__(self) -> None:
@@ -90,6 +97,25 @@ class EvalConfig:
         for name in ("latency_repeats", "latency_decode_tokens"):
             if getattr(self, name) < 1:
                 raise ValueError(f"eval.{name} must be at least 1, got {getattr(self, name)}")
+        if self.llamacpp_kv_cache_type not in LLAMACPP_KV_TYPES:
+            raise ValueError(f"eval.llamacpp_kv_cache_type must be one of {LLAMACPP_KV_TYPES}, "
+                             f"got {self.llamacpp_kv_cache_type!r}")
+        if self.vllm_kv_cache_dtype not in VLLM_KV_DTYPES:
+            raise ValueError(f"eval.vllm_kv_cache_dtype must be one of {VLLM_KV_DTYPES}, got {self.vllm_kv_cache_dtype!r}")
+
+
+# The engines' own KV-cache storage types (llama.cpp common/arg.cpp kv_cache_types; vLLM docs, quantized KV cache)
+LLAMACPP_KV_TYPES = ("f32", "f16", "bf16", "f8_e4m3", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1")
+VLLM_KV_DTYPES = ("auto", "fp8", "fp8_e4m3", "fp8_e5m2")
+KV_ENGINE_FIELDS = ("llamacpp_kv_cache_type", "vllm_kv_cache_dtype")
+
+
+def kv_engine_key(ev: EvalConfig, prefix: str = "") -> dict[str, Any]:
+    """The engine KV-cache settings (starting with `prefix`) that differ from the defaults: {} for every earlier
+    run, so their cache keys stay valid."""
+    default = EvalConfig()
+    return {k: getattr(ev, k) for k in KV_ENGINE_FIELDS
+            if k.startswith(prefix) and getattr(ev, k) != getattr(default, k)}
 
 
 @dataclass
@@ -235,6 +261,9 @@ class SearchConfig:
     ppl_metric: str = "ppl_val"
     mfbo_eta: int = 3  # successive halving: keep the best 1/eta at each rung, with eta times the windows
     finalists: int = 3  # MODE "stage_search": chained models built under the limit from the best Stage 1 + Stage 2 pairs
+    accuracy_try_limit: int | dict[str, int] | None = None  # with requirement.min_accuracy: questions per task in each
+    # try, one number or {task: number} (None: the
+    # same as eval.downstream_limit); the final model is still tested with eval.downstream_limit
     accuracy_tasks: list[str] = field(default_factory=list)  # MODE "search": lm-eval tasks the lowest-perplexity final
     # model under the limit is tested on after the search (none: no accuracy test)
     extra_stage1: list[str] = field(default_factory=list)  # MODE "search": one chained try each after the search,
@@ -243,6 +272,26 @@ class SearchConfig:
     # (sensitive layers protected_bits, the rest compressed_bits)
     ranges: dict[str, list[float]] = field(default_factory=dict)  # narrower [low, high] for numeric search settings
     low_threshold_max: float = 0.0  # > 0: the search also picks stage0.low_threshold in [0, this] (0: no 3-bit layers)
+    # MODE "search": KV-cache levels tried in order, each a search of `budget` tries (Mohammad, 2026-11-24: "start
+    # with small kv cache compression options, if the accuracy doesnt reach 0.6 then we do no kv step"). Each level
+    # is {"name": ..., plus overrides of KV_LEVEL_KEYS}; the next level runs only when no try of this one met the
+    # limits. Empty: one search with the run's own settings.
+    kv_levels: list[dict[str, Any]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        names = []
+        for level in self.kv_levels:
+            if not isinstance(level, dict) or not isinstance(level.get("name"), str) or not level["name"]:
+                raise ValueError(f"search.kv_levels: each level needs a name, got {level!r}")
+            if bad := sorted(set(level) - {"name", *KV_LEVEL_KEYS}):
+                raise ValueError(f"search.kv_levels {level['name']!r}: {bad} cannot be set; only {KV_LEVEL_KEYS}")
+            names.append(level["name"])
+        if len(set(names)) != len(names):
+            raise ValueError(f"search.kv_levels: names must differ, got {names}")
+
+
+# what a search.kv_levels level may change: how strongly Stage 0's KV plan compresses, and the Stage 3 techniques
+KV_LEVEL_KEYS = ("stage0.kv_avg_bits", "stage0.kv_attention_coverage", "search.stage3_methods")
 
 
 @dataclass

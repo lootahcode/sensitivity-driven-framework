@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026-11-25: KV-cache levels in the search, lightest first
+
+- Mohammad, 2026-11-24/25: with accuracy at least 0.60 as the goal, find the smallest model (decode under 2.5 ms, no
+  perplexity limit), trying light KV-cache compression first and no KV step only last ("start with small kv cache
+  compression options, if the accuracy doesnt reach 0.6 then we do no kv step").
+- New `search.kv_levels` (main.py `SEARCH_KV_LEVELS`): levels searched in order, each a full search of
+  `search.budget` tries with its own `stage0.kv_avg_bits`, `stage0.kv_attention_coverage` or `search.stage3_methods`.
+  The next level runs only when no try of the one before met the limits. Tries are numbered on across the levels and
+  carry `kv_level`; the report has a "KV-cache levels" table. `SEARCH_KV_LEVELS_LIGHT_FIRST` is his order.
+- The default `[]` leaves every run, number and cache key as before. A level's KV settings are in each try's key,
+  so a try at one level is never reused for another.
+
+## 2026-11-23: The engines' own KV-cache methods
+
+- Mohammad, 2026-11-23: SnapKV and InfiniGen are methods and can be replaced, "do both": measure vLLM's 8-bit (FP8)
+  KV cache and llama.cpp's 4-bit (q4_0) KV cache for real (advisor point C3). New `eval.vllm_kv_cache_dtype` and
+  `eval.llamacpp_kv_cache_type`, passed to vLLM (`kv_cache_dtype`) and to llama-bench / llama-perplexity
+  (`-ctk`/`-ctv`). Each non-default value enters the backend and search cache keys; the defaults leave every
+  command and key as before.
+- New columns `vllm_kv_cache_tokens` and `llamacpp_kv_cache_gb`; new `scripts/kv_engines_20261123.py`.
+
+## 2026-11-22: Accuracy can be a search limit
+
+- Mohammad, 2026-11-22: "add both" (the paper review's equal-perplexity comparison, which Run 2 part C already gives,
+  and accuracy as a limit in the search). New `requirement.min_accuracy` (main.py `MIN_ACCURACY`): the mean accuracy over
+  `search.accuracy_tasks` must be at least this. It is the only lower bound; its shortfall is how far below it a try is.
+- With it set, every search try runs those accuracy tests (otherwise only the final model does). The tests' setting is
+  in each try's cache key, so no earlier try without accuracy is reused. Without it nothing changes.
+
+## 2026-11-22: Experiments for the paper review, and a Stage 1 option that leaves Stage 1 out
+
+- Mohammad chose "Paper fixes and new Colab runs" on the paper review of 22 Nov 2026. Three runs answer it
+  (`scripts/review_20261122.py`, functions in `src/sdf/review.py`): Run 1, each layer's perplexity rise when it is
+  skipped, rounded to 8 and 4 bits, or 25% pruned (magnitude and Wanda), with the Spearman correlation of every pair;
+  Run 2, the per-layer plan against its inverse, random plans and uniform 4 bits at the same size; Run 3, the stage
+  ablation (Baseline, E1-E6) of the two final models within both limits.
+- New Stage 1 technique `no_quant` (`sdf.search_space.NO_QUANT`): every weight stays at 16 bits, so a search point can
+  leave Stage 1 out as pruning share 0 leaves Stage 2 out and KV `"none"` leaves Stage 3 out. It needs
+  `search.joint_plan = False`. No existing number or cache key changes.
+
 ## 2026-11-01: The final model's backend files are kept
 
 - Each backend exported into a temporary folder that was deleted after measuring, so no run kept its final model.

@@ -8,7 +8,7 @@ suite is still an open choice (SyRS open issue #1). The model is evaluated in pl
 from __future__ import annotations
 
 import statistics
-from typing import Any
+from typing import Any, Callable
 
 from torch import nn
 
@@ -28,16 +28,43 @@ def task_metric(task: str) -> str:
     return name
 
 
-def downstream_accuracy(model: nn.Module, tokenizer: Any, tasks: list[str], limit: int | None, batch_size: int,
-                        seed: int) -> dict[str, float]:
+def task_limits(tasks: list[str], limit: int | dict[str, int] | None) -> dict[int | None, list[str]]:
+    """The tasks grouped by their question limit: one number for every task, or {task: number} (a task not named
+    runs all its questions; paper review, 2026-11-22: Mohammad chose 500 HellaSwag questions per search try)."""
+    if not isinstance(limit, dict):
+        return {limit: list(tasks)}
+    if unknown := sorted(set(limit) - set(tasks)):
+        raise ValueError(f"question limits for tasks {unknown} that are not run ({list(tasks)})")
+    groups: dict[int | None, list[str]] = {}
+    for t in tasks:
+        groups.setdefault(limit.get(t), []).append(t)
+    return groups
+
+
+def downstream_accuracy(model: nn.Module, tokenizer: Any, tasks: list[str], limit: int | dict[str, int] | None,
+                        batch_size: int, seed: int, score: Callable | None = None) -> dict[str, float]:
     """Accuracy per task (normalised accuracy where the task reports it, as is usual for HellaSwag, ARC and PIQA)
-    and their mean."""
+    and their mean. `limit`: questions per task, for every task or per task ({task: number}).
+
+    `score`: another engine scores the answers instead of `model` (advisor feedback 2026-11-29: accuracy of the
+    exported vLLM files). lm-eval still builds and tokenises every question with `model`'s Hugging Face wrapper, so
+    both engines see the same token ids; `score` gets [(context ids, answer ids), ...] and returns
+    [(log-probability of the answer, whether every answer token was the most likely one), ...]."""
     from lm_eval import simple_evaluate
     from lm_eval.models.huggingface import HFLM
 
-    lm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
-    res = simple_evaluate(model=lm, tasks=list(tasks), limit=limit, random_seed=seed, numpy_random_seed=seed,
-                          torch_random_seed=seed, fewshot_random_seed=seed)["results"]
+    if score is None:
+        lm = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
+    else:
+        class Scored(HFLM):
+            def _loglikelihood_tokens(self, requests, disable_tqdm=False, override_bs=None):
+                return [tuple(r) for r in score([(list(c), list(k)) for _, c, k in requests])]
+
+        lm = Scored(pretrained=model, tokenizer=tokenizer, batch_size=batch_size)
+    res = {}
+    for n, group in task_limits(tasks, limit).items():
+        res.update(simple_evaluate(model=lm, tasks=group, limit=n, random_seed=seed, numpy_random_seed=seed,
+                                   torch_random_seed=seed, fewshot_random_seed=seed)["results"])
     out = {}
     for task in tasks:
         r = res[task]

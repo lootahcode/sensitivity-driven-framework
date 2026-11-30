@@ -99,7 +99,7 @@ def _backend_rows(backends: dict[str, Any]) -> list[list[str]]:
 
 def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: SearchSpace,
                         intro: str | None = None, extras: list[dict[str, Any]] = (),
-                        accuracy: dict[str, Any] | None = None) -> dict[str, Path]:
+                        accuracy: dict[str, Any] | None = None, logged: list[dict[str, Any]] = ()) -> dict[str, Path]:
     """`intro`: the report's opening paragraph when the search is not the chained one (a per-stage search).
     `extras`: tries made apart from the searchers (sdf.search.extra_tries), in a section of their own. `accuracy`:
     the Stage 4 test of the final model best on the first objective, backends and task accuracy (sdf.search.final_model)."""
@@ -140,8 +140,9 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
     # --- report
     # the limits' perplexities too, so a try that misses only the vLLM limit has the number that explains why
     vllm_ppl = "vllm_ppl_val" if cfg.requirement.target_vllm_ppl is not None else None
+    acc_limit = "downstream_acc_mean" if cfg.requirement.min_accuracy is not None else None
     shown = list(dict.fromkeys(m for m in (s.objectives[0], s.memory_metric, *s.objectives[1:], s.ppl_metric, vllm_ppl,
-                                           "ppl_heldout") if m))
+                                           acc_limit, "ppl_heldout") if m))
     tech = [n for n in ("stage1_method", "stage2_method", "prune_ratio_aggressive", "stage3_method") if n in names]
     rest = [n for n in names if n not in tech]
     lines = [
@@ -175,12 +176,13 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
         "was measured but never used to choose, so it shows how well the choice holds on unseen text.", "",
         "## Best trade-off settings", "",
         _md([["#"] + [{"stage3_method": "Stage 3 technique"}.get(n, SETTING_NAMES[n]) for n in tech]
-             + [label(m) + " (lower is better)" for m in shown]]
+             + [label(m) + (" (higher is better)" if m == acc_limit else " (lower is better)") for m in shown]]
             + [[str(i + 1)] + [setting_value(n, t["point"][n]) for n in tech] + [_fmt(t["metrics"].get(m)) for m in shown]
                for i, t in enumerate(front)]),
         "The other settings of each option:", "",
         _md([["#"] + [SETTING_NAMES.get(n, n) for n in rest]]
             + [[str(i + 1)] + [setting_value(n, t["point"][n]) for n in rest] for i, t in enumerate(front)]),
+        *_kv_levels_section(cfg, trials, logged),
         "## Search methods compared", "",
         _md([list(comparison[0]) if comparison else ["Search method"]]
             + [[_fmt(v) for v in c.values()] for c in comparison]),
@@ -235,7 +237,9 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
             "## Accuracy of the final model", "",
             "**What this shows:** how many test questions the best final model still answers correctly, next to "
             "the uncompressed TinyLlama. **What it means:** a small change says the compression kept the model's "
-            "ability; a large drop says the lower perplexity did not carry over to answering questions.", "",
+            "ability; a large drop says the lower perplexity did not carry over to answering questions."
+            + (f" Here accuracy was also a limit: every try was tested and had to reach a mean of at least "
+               f"{cfg.requirement.min_accuracy}." if cfg.requirement.min_accuracy is not None else ""), "",
             f"{pick[0].upper() + pick[1:]} ({which}) was built again and tested on multiple-choice tasks: the share of questions it "
             "answers correctly (higher is better), next to the uncompressed model's on the same tasks, measured in the "
             "same run.", "",
@@ -253,13 +257,36 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
             "the trade-off line, but one is the final model (Stage 4 above) when it is the best under the "
             f"limit on {label(s.objectives[0]).lower()}.", "",
             _md([["Stage 1 technique", "Our method WxAy (average bits)", "Under the limit"]
-                 + [label(m) + " (lower is better)" for m in shown] + ["Why it failed"]]
+                 + [label(m) + (" (higher is better)" if m == acc_limit else " (lower is better)") for m in shown]
+                 + ["Why it failed"]]
                 + [[setting_value("stage1_method", t["point"]["stage1_method"]), _wxay(t["metrics"]),
                     "yes" if t["met"] else "no"]
                    + [_fmt(t["metrics"].get(m)) for m in shown] + [str(t["error"] or "")] for t in extras])]
     outputs["search_report"] = d / "search_report.md"
     atomic_write_text(outputs["search_report"], "\n".join(lines))
     return outputs
+
+
+def _kv_levels_section(cfg, trials: list[dict[str, Any]], logged: list[dict[str, Any]] = ()) -> list[str]:
+    """The KV-cache levels in the order they were searched, and how many tries of each met the limits, this run's
+    and (`logged`) earlier runs' it did not propose again, which also end the search at their level (none: no
+    section)."""
+    if not cfg.search.kv_levels:
+        return []
+    names = {"stage0.kv_avg_bits": "average KV bits", "stage0.kv_attention_coverage": "attention kept",
+             "search.stage3_methods": "Stage 3 techniques"}
+    rows = [["Level", "Settings", "Tries", "Met the limits"]]
+    for lv in cfg.search.kv_levels:
+        mine = [t for t in trials if t.get("kv_level") == lv["name"]]
+        settings = "; ".join(f"{names[k]} {', '.join(map(str, v)) if isinstance(v, list) else v}"
+                             for k, v in lv.items() if k != "name") or "the run's own"
+        met = sum(1 for t in mine if t["full"] and t["met"])
+        old = sum(1 for t in logged if t.get("kv_level") == lv["name"] and t["full"] and t["met"])
+        rows.append([lv["name"], settings, str(len(mine)) if mine else "not searched",
+                     (f"{met}" + (f" (and {old} from earlier runs)" if old else "")) if mine else "-"])
+    return ["## KV-cache levels", "",
+            "The levels were searched in this order, each with the same budget; the next level was searched only "
+            "when no try of the one before met the limits.", "", _md(rows)]
 
 
 def _req(cfg) -> str:
@@ -269,6 +296,8 @@ def _req(cfg) -> str:
                                                      ("vllm_ppl_val", r.target_vllm_ppl),
                                                      (cfg.search.latency_metric, r.target_latency_ms),
                                                      ("predicted_kv_memory_gb", r.kv_budget_gb)) if v is not None]
+    if r.min_accuracy is not None:  # the one lower bound: every try is tested on the accuracy tasks
+        parts.append(f"{label('downstream_acc_mean')} at least {r.min_accuracy}")
     return "; ".join(parts) or "no limits set"
 
 
