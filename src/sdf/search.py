@@ -39,6 +39,20 @@ log = get_logger(__name__)
 
 VERSION = 2  # 2: sizes count each method's stored extras (codebooks, outliers, scales). Bump when a change to the chain or the measurement changes a point's numbers (the cache key)
 FAILED = 1e9  # objective and constraint value of a point that could not be built or measured
+# objectives where higher is better: the searchers minimise every objective, so these go in with their sign flipped
+# (Mohammad, 2026-11-30, Mistral-7B: "make it accuracy as a goal instead of perplexity")
+MAXIMISED = frozenset({"downstream_acc_mean"})
+
+
+def objective_values(metrics: dict[str, Any], objectives: list[str]) -> list[Any]:
+    """The objectives' values as the searchers minimise them: a MAXIMISED one negated, a missing one None."""
+    return [-v if o in MAXIMISED and isinstance(v, (int, float)) else v
+            for o, v in ((o, metrics.get(o)) for o in objectives)]
+
+
+def reference_point(values: list[list[float]]) -> list[float]:
+    """Hypervolume reference: 10% past the worst value of each objective (works for negated, maximised ones too)."""
+    return [m + 0.1 * abs(m) for m in (max(v[i] for v in values) for i in range(len(values[0])))]
 
 
 def technique_space(cfg: FrameworkConfig) -> SearchSpace:
@@ -271,7 +285,7 @@ class Recorder:
         t0 = time.perf_counter()
         earlier = self.tried.get(self.ctx, point, windows) if self.tried else None
         r = earlier or (self.evaluator or evaluate)(self.ctx, point, None if windows == self.full else windows, **self.kw)
-        values = [r.get("metrics", {}).get(o) for o in self.objectives]
+        values = objective_values(r.get("metrics", {}), self.objectives)
         built = "not_built" not in r and ("error" not in r or r.get("attempted", False))
         repeat = r["cached"] and any(t["point"] == point and t["windows"] == windows and t["built"]
                                      for t in self.trials)  # a failed build is not cached, so its repeat rebuilds
@@ -300,7 +314,8 @@ class Recorder:
         self.trials.append(t)
         log.info("search %s #%d (%d windows): %s -> %s", self.searcher, t["n"], windows,
                  {k: v for k, v in point.items() if k.endswith("_method")},  # a per-stage search has one
-                 "failed: " + str(t["error"]) if not ok else dict(zip(self.objectives, values), met=t["met"]))
+                 "failed: " + str(t["error"]) if not ok else {**{o: t["metrics"].get(o) for o in self.objectives},
+                                                              "met": t["met"]})
         return t
 
 
@@ -399,7 +414,7 @@ class TriedLog:
                 if "low_threshold" not in point and any(p.name == "low_threshold" for p in space.params):
                     point = {**point, "low_threshold": 0.0}  # tried before 3-bit layers existed: none of them 3-bit
                 space.validate(point)  # e.g. a technique since taken out of search.stage1_methods
-                values = [r["metrics"].get(o) for o in objectives]
+                values = objective_values(r["metrics"], objectives)
                 if all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
                     out.append({"searcher": row["searcher"], "n": int(row["n"]), "point": point,
                                 "windows": full_windows, "full": True, "ok": True,
@@ -609,6 +624,8 @@ def run_search(ctx: RunContext, model_factory: Callable | None = None, tokenizer
                          "eval.vllm_python set (llama.cpp and TensorRT-LLM test only the final model, in Stage 4)")
     if missing := [m for m in s.extra_stage1 if m not in s.stage1_methods]:
         raise ValueError(f"search.extra_stage1 {missing} must be in search.stage1_methods")
+    if "downstream_acc_mean" in s.objectives and not s.accuracy_tasks:
+        raise ValueError("the downstream_acc_mean objective is the mean accuracy over search.accuracy_tasks: set them")
     if cfg.requirement.min_accuracy is not None and not s.accuracy_tasks:
         raise ValueError("requirement.min_accuracy is checked on the mean accuracy over search.accuracy_tasks: set them")
     if s.accuracy_tasks:
@@ -625,7 +642,9 @@ def run_search(ctx: RunContext, model_factory: Callable | None = None, tokenizer
     kw = dict(model_factory=model_factory, tokenizer=tokenizer, text_loader=text_loader)
     off = {k: v for k, v in NO_BACKENDS.items() if not (needs_vllm and k == "eval.vllm_python")}
     # accuracy tasks only on the final model, unless the accuracy is a limit: then every try is tested on them
-    try_tasks = list(s.accuracy_tasks) if cfg.requirement.min_accuracy is not None else []
+    # or an objective: then every try is tested on them
+    try_tasks = (list(s.accuracy_tasks) if cfg.requirement.min_accuracy is not None
+                 or MAXIMISED & set(s.objectives) else [])
     try_limit = ({"eval.downstream_limit": s.accuracy_try_limit}
                  if try_tasks and s.accuracy_try_limit is not None else {})
     trials: list[dict[str, Any]] = []
