@@ -70,3 +70,24 @@ def test_search_runs_mobo_on_accuracy_and_vllm_latency_under_the_limits(M, monke
     r = cfg.requirement
     assert (r.min_accuracy, r.target_latency_ms, r.target_memory_gb) == (pytest.approx(0.56), 8.0, pytest.approx(7.0))
     assert r.target_ppl is None and r.target_vllm_ppl is None
+
+
+def test_baseline_point_fits_main_py_search_ranges(M, monkeypatch, small_cfg):
+    """main.py narrows sensitive_threshold to [0.8, 0.9] while its own setting is 0.5: the point must still be valid."""
+    import main
+    from sdf import search
+
+    monkeypatch.setattr(main, "build_config", lambda: small_cfg.with_overrides({
+        "eval.vllm_python": "stand-in", "hyperparams.sensitive_threshold": 0.5,
+        "search.ranges": {"sensitive_threshold": [0.8, 0.9], "prune_ratio_aggressive": [0.0, 0.3]}}))
+    seen = {}
+
+    def evaluate(ctx, point, **kw):
+        seen["point"] = search.technique_space(ctx.cfg).validate(point)  # what the real evaluate does first
+        return {"metrics": {**FP16, "vllm_decode_ms_per_token": None}, "dir": "x"}
+
+    monkeypatch.setattr(search, "evaluate", evaluate)
+    out = json.loads(M.baseline().read_text())
+    assert seen["point"]["sensitive_threshold"] == 0.8
+    assert out["limits"] is None and "vllm_decode_ms_per_token" in out["limits_error"]  # written, not lost
+    assert out["metrics"]["downstream_acc_mean"] == 0.7

@@ -70,15 +70,21 @@ def baseline(run_id: str | None = None, inject: dict[str, Any] | None = None) ->
         raise SystemExit("needs vLLM: set main.VLLM_PYTHON")
     ctx = start_run(cfg)
     space = technique_space(cfg)
-    point = space.make({**{k: v for k, v in cfg.hyperparams.items() if k in {p.name for p in space.params}},
+    within = {p.name: p for p in space.params}  # main.py's settings, kept inside search.ranges (they change nothing
+    # here: no Stage 1, no pruning, no KV step)
+    point = space.make({**{k: min(max(v, within[k].low), within[k].high) if within[k].choices is None else v
+                           for k, v in cfg.hyperparams.items() if k in within},
                         "stage1_method": NO_QUANT, "stage2_method": "unstructured_prune",
                         "prune_ratio_aggressive": 0.0, "stage3_method": "none"})
     r = evaluate(ctx, point, **(inject or {}))
     out = ctx.run_dir / "baseline.json"
+    try:
+        limits, problem = limits_from_baseline(r.get("metrics", {})), None
+    except ValueError as e:  # the measured numbers are still written, so nothing measured is lost
+        limits, problem = None, str(e)
     out.write_text(json.dumps({"model": MODEL, "point": point, "metrics": r.get("metrics", {}),
-                               "error": r.get("error"), "errors": r.get("errors"),
-                               "limits": limits_from_baseline(r.get("metrics", {})) if "error" not in r else None},
-                              indent=1, default=str), encoding="utf-8")
+                               "error": r.get("error"), "errors": r.get("errors"), "limits": limits,
+                               "limits_error": problem}, indent=1, default=str), encoding="utf-8")
     return out
 
 
