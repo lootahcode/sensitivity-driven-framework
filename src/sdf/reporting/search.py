@@ -13,7 +13,7 @@ from openpyxl.styles import Font
 from sdf.eval import vllm_backend  # noqa: F401 - registers the vLLM metric names
 from sdf.reporting.metrics import is_number, label
 from sdf.run import RunContext
-from sdf.search import FAILED, hypervolume, pareto, tried_path, tries_need_vllm
+from sdf.search import FAILED, MAXIMISED, hypervolume, pareto, reference_point, tried_path, tries_need_vllm
 from sdf.search_space import SearchSpace
 from sdf.utils.cache import atomic_write_text
 from sdf.utils.logging import get_logger
@@ -25,12 +25,16 @@ _SHOWN = ("ppl_val", "ppl_heldout", "predicted_weight_memory_gb", "vllm_decode_m
           "decoder_weights_removed", "predicted_kv_memory_gb")
 
 
+def _better(metric: str) -> str:
+    return "higher is better" if metric in MAXIMISED else "lower is better"
+
+
 def compare_searchers(trials: list[dict[str, Any]], objectives: list[str]) -> list[dict[str, Any]]:
     """Per searcher: tries, models built (and how many on all the windows), cost, share meeting the requirement, its best first objective and the cost at
     which it first found it, hypervolume (one reference point for all: 10% past the worst met value), and its share
     of the combined trade-off line."""
     met = [t["values"] for t in trials if t["full"] and t["met"]]
-    ref = [max(v[i] for v in met) * 1.1 for i in range(len(objectives))] if met else None
+    ref = reference_point(met) if met else None
     front = {json.dumps(t["point"], sort_keys=True) for t in pareto(trials)}
     out = []
     for name in dict.fromkeys(t["searcher"] for t in trials):
@@ -46,7 +50,8 @@ def compare_searchers(trials: list[dict[str, Any]], objectives: list[str]) -> li
             "Cost, in full tries": round(sum(t["cost"] for t in ts), 3),
             "Time, minutes": round(sum(t.get("time_s", 0.0) for t in ts) / 60, 1),
             "Share of tries under the limit (higher is better)": len([t for t in ts if t["met"]]) / len(ts),
-            f"Best {label(objectives[0]).lower()} (lower is better)": best["values"][0] if best else None,
+            f"Best {label(objectives[0]).lower()} ({_better(objectives[0])})":
+                best["metrics"].get(objectives[0]) if best else None,
             "Cost until it found that best (lower is better)":
                 round(sum(t["cost"] for t in ts[: ts.index(best) + 1]), 3) if best else None,
             "Hypervolume (higher is better)": hypervolume(ts, ref) if ref else 0.0,
@@ -158,7 +163,8 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
         "numbers), then Stage 3 (compressing the KV cache, the model's memory of earlier words). A setting is the "
         "technique of each stage plus the numbers that tune them (protection threshold, pruning share, calibration "
         f"text and so on). Only settings that meet the limit count ({_req(cfg)}). Among those the search looks for "
-        "the lowest " + " and the lowest ".join(label(o).lower() for o in s.objectives) + ". Speed comes from vLLM, "
+        " and ".join(("the highest " if o in MAXIMISED else "the lowest ") + label(o).lower()
+                     for o in s.objectives) + ". Speed comes from vLLM, "
         "which runs the model up to Stage 2 (it cannot run the Stage 3 techniques); unstructured pruning keeps the "
         "removed numbers as zeros, so it does not make vLLM faster. "
         + ("Stage 0's refinement was off: every plan is the one-shot joint plan. "
@@ -172,11 +178,11 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
         "## What it means", "",
         f"{len(front)} setting(s) are on the best trade-off line: none of them can get better on one goal without "
         "getting worse on another, so each is a fair choice depending on what matters more. They are listed below, "
-        f"best {label(s.objectives[0]).lower()} first (lower is better on every goal). Held-out perplexity "
+        f"best {label(s.objectives[0]).lower()} first ({_better(s.objectives[0])}). Held-out perplexity "
         "was measured but never used to choose, so it shows how well the choice holds on unseen text.", "",
         "## Best trade-off settings", "",
         _md([["#"] + [{"stage3_method": "Stage 3 technique"}.get(n, SETTING_NAMES[n]) for n in tech]
-             + [label(m) + (" (higher is better)" if m == acc_limit else " (lower is better)") for m in shown]]
+             + [f"{label(m)} ({_better(m)})" for m in shown]]
             + [[str(i + 1)] + [setting_value(n, t["point"][n]) for n in tech] + [_fmt(t["metrics"].get(m)) for m in shown]
                for i, t in enumerate(front)]),
         "The other settings of each option:", "",
@@ -188,8 +194,8 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
             + [[_fmt(v) for v in c.values()] for c in comparison]),
         "A full try measures on every evaluation window (a slice of the test text); MFBO's rough tries use fewer "
         "windows and count by that share, though each still builds the whole model, so its time column is the fairer "
-        "cost. Hypervolume measures how much of the space of good results (low "
-        + " and low ".join(label(o).lower() for o in s.objectives) + ") the method's settings under the limit cover; "
+        "cost. Hypervolume measures how much of the space of good results ("
+        + " and ".join(("high " if o in MAXIMISED else "low ") + label(o).lower() for o in s.objectives) + ") the method's settings under the limit cover; "
         "larger is better.", "",
         "## Conditions", "",
         f"- Model: {cfg.model.name}; seed {cfg.run.seed}; evaluation windows: {cfg.eval.max_windows or 'all'} of "
@@ -257,7 +263,7 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
             "the trade-off line, but one is the final model (Stage 4 above) when it is the best under the "
             f"limit on {label(s.objectives[0]).lower()}.", "",
             _md([["Stage 1 technique", "Our method WxAy (average bits)", "Under the limit"]
-                 + [label(m) + (" (higher is better)" if m == acc_limit else " (lower is better)") for m in shown]
+                 + [f"{label(m)} ({_better(m)})" for m in shown]
                  + ["Why it failed"]]
                 + [[setting_value("stage1_method", t["point"]["stage1_method"]), _wxay(t["metrics"]),
                     "yes" if t["met"] else "no"]
@@ -348,7 +354,7 @@ def _plots(d: Path, trials, front, objectives, memory, comparison) -> dict[str, 
         pts = [t for t in front if t["metrics"].get(x) is not None]
         ax.scatter([t["metrics"][x] for t in pts], [t["metrics"]["ppl_val"] for t in pts], facecolors="none",
                    edgecolors="black", s=120, label="best trade-off")
-        ax.set_xlabel(label(x) + " (lower is better)")
+        ax.set_xlabel(f"{label(x)} ({_better(x)})")
         ax.set_ylabel("validation perplexity (lower is better)")
         ax.legend()
         fig.tight_layout()
@@ -357,7 +363,7 @@ def _plots(d: Path, trials, front, objectives, memory, comparison) -> dict[str, 
         plt.close(fig)
     met = [t["values"] for t in ok if t["met"]]
     if met:
-        ref = [max(v[i] for v in met) * 1.1 for i in range(len(objectives))]
+        ref = reference_point(met)
         fig, ax = plt.subplots(figsize=(6, 4))
         for name, c in colors.items():
             curve = hypervolume_curve(trials, name, ref)

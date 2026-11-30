@@ -1,0 +1,106 @@
+"""The full framework (Stages 0 to 4) on Mistral-7B-v0.3, searched with MOBO (Mohammad, 2026-11-30: "try mistral7b
+full framework, lowest ppl and latency. expected size should be half if possible"; then "0.3", and "yes" to: maximise
+accuracy and minimise vLLM decode latency; limits: accuracy at most 20% below FP16 Mistral, vLLM decode faster than
+FP16, size at most half of FP16; 30 tries, then 10 more each round; perplexity measured, not a goal).
+
+    python scripts/mistral_20261130.py baseline           # FP16 Mistral: vLLM decode, accuracy, size -> baseline.json
+    python scripts/mistral_20261130.py search 30 [RUN_ID]  # the search, limits from baseline.json; then 40, 50, ...
+
+Settings come from main.py's build_config() (a Colab wrapper sets VLLM_PYTHON etc. on main), with the overrides
+below. Both steps share CACHE_DIR, so the search reuses the FP16 baseline and each round reuses the tries before it
+(search_tried.csv): raising the budget by 10 with the same seed adds 10 new tries.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
+
+MODEL = "mistralai/Mistral-7B-v0.3"
+BASELINE_RUN = "20261130-colab-a100-mistral7b-v0.3-fp16"
+SEARCH_RUN = "20261130-colab-a100-mistral7b-v0.3-acc-lat-b{budget}"
+ACC_DROP = 0.20  # accuracy at most 20% below FP16's (relative)
+SIZE_SHARE = 0.5  # size at most half of FP16's
+OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
+
+
+def _cfg(run_id: str, **over: Any):
+    import main
+
+    return main.build_config().with_overrides({
+        "model.name": MODEL, "run.run_id": run_id,
+        "stage0.profile_dtype": "bfloat16",  # docs/other-models.md: float32 profiling of a 7B model needs ~29 GB
+        "requirement.hardware_profile": "A100", "eval.llamacpp_dir": None, "eval.trtllm_python": None, **over})
+
+
+def limits_from_baseline(fp16: dict[str, float]) -> dict[str, float]:
+    """The search limits from the FP16 model's numbers: accuracy at most ACC_DROP below (relative), vLLM decode no
+    slower than FP16, predicted weight memory at most SIZE_SHARE of FP16's."""
+    for k in ("downstream_acc_mean", "vllm_decode_ms_per_token", "predicted_weight_memory_gb"):
+        if not isinstance(fp16.get(k), (int, float)) or not fp16[k] > 0:
+            raise ValueError(f"the FP16 baseline has no usable {k}: {fp16.get(k)!r}")
+    return {"requirement.min_accuracy": fp16["downstream_acc_mean"] * (1 - ACC_DROP),
+            "requirement.target_latency_ms": fp16["vllm_decode_ms_per_token"],
+            "requirement.target_memory_gb": fp16["predicted_weight_memory_gb"] * SIZE_SHARE}
+
+
+def _no_limits() -> dict[str, Any]:
+    return {"requirement.target_ppl": None, "requirement.target_vllm_ppl": None, "requirement.target_latency_ms": None,
+            "requirement.target_memory_gb": None, "requirement.min_accuracy": None}
+
+
+def baseline(run_id: str | None = None, inject: dict[str, Any] | None = None) -> Path:
+    """The uncompressed model as a search point (no Stage 1, no pruning, no KV step): Hugging Face perplexity and
+    accuracy on the search's tasks (full sets), its predicted size, and vLLM's numbers on the saved FP16 files."""
+    import main
+    from sdf.run import start_run
+    from sdf.search import evaluate, technique_space
+    from sdf.search_space import NO_QUANT
+
+    cfg = _cfg(run_id or BASELINE_RUN, **_no_limits(), **{
+        "search.joint_plan": False, "search.stage1_methods": [NO_QUANT], "search.stage2_methods": ["unstructured_prune"],
+        "search.stage3_methods": ["none"], "eval.downstream_tasks": list(main.SEARCH_ACCURACY_TASKS),
+        "eval.downstream_limit": None})
+    if not cfg.eval.vllm_python:
+        raise SystemExit("needs vLLM: set main.VLLM_PYTHON")
+    ctx = start_run(cfg)
+    space = technique_space(cfg)
+    point = space.make({**{k: v for k, v in cfg.hyperparams.items() if k in {p.name for p in space.params}},
+                        "stage1_method": NO_QUANT, "stage2_method": "unstructured_prune",
+                        "prune_ratio_aggressive": 0.0, "stage3_method": "none"})
+    r = evaluate(ctx, point, **(inject or {}))
+    out = ctx.run_dir / "baseline.json"
+    out.write_text(json.dumps({"model": MODEL, "point": point, "metrics": r.get("metrics", {}),
+                               "error": r.get("error"), "errors": r.get("errors"),
+                               "limits": limits_from_baseline(r.get("metrics", {})) if "error" not in r else None},
+                              indent=1, default=str), encoding="utf-8")
+    return out
+
+
+def search(budget: str, run_id: str | None = None, baseline_json: str | None = None,
+           inject: dict[str, Any] | None = None) -> dict[str, Path]:
+    """MOBO with `budget` tries under the limits from the baseline (run baseline() first, same OUTPUT_ROOT)."""
+    import main
+    from sdf.run import start_run
+    from sdf.search import run_search
+
+    path = Path(baseline_json) if baseline_json else Path(main.OUTPUT_ROOT) / BASELINE_RUN / "baseline.json"
+    fp16 = json.loads(path.read_text(encoding="utf-8"))
+    cfg = _cfg(run_id or SEARCH_RUN.format(budget=budget), **{
+        **_no_limits(), **limits_from_baseline(fp16["metrics"]),
+        "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": OBJECTIVES,
+        "search.latency_metric": "vllm_decode_ms_per_token",
+        "stage0.joint_refine_rounds": main.SEARCH_REFINE_ROUNDS})
+    return run_search(start_run(cfg), **(inject or {}))
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 else ""
+    if what not in ("baseline", "search"):
+        raise SystemExit(__doc__)
+    print(globals()[what](*sys.argv[2:]))
