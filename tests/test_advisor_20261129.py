@@ -81,13 +81,23 @@ def test_score_mode_returns_one_score_per_request(fake_vllm):
     assert fake_vllm.seen["max_model_len"] == 6 and fake_vllm.seen["enable_prefix_caching"] is False
 
 
-def test_kvbench_mode_measures_every_context_and_batch(fake_vllm):
-    args = {"mode": "kvbench", "model_dir": "m", "kv_cache_dtype": "fp8", "contexts": [8, 16], "batches": [1, 2],
+def test_long_positions_raises_the_position_table_only_past_the_model(tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"max_position_embeddings": 2048}))
+    assert vllm_worker.long_positions(str(tmp_path), 2048) == {}
+    assert vllm_worker.long_positions(str(tmp_path), 4232) == {"hf_overrides": {"max_position_embeddings": 4232}}
+    (tmp_path / "config.json").write_text("{}")
+    assert vllm_worker.long_positions(str(tmp_path), 4232) == {}
+
+
+def test_kvbench_mode_measures_every_context_and_batch(fake_vllm, tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"max_position_embeddings": 16}))
+    args = {"mode": "kvbench", "model_dir": str(tmp_path), "kv_cache_dtype": "fp8", "contexts": [8, 16], "batches": [1, 2],
             "new_tokens": 4, "windows": [list(range(16)), list(range(1, 17))], "kv_cache_memory_bytes": 1600,
             "warmup": 1, "repeats": 2, "gpu_memory_utilization": 0.5}
     out = vllm_worker.main(args)
     assert fake_vllm.seen["kv_cache_dtype"] == "fp8" and fake_vllm.seen["max_model_len"] == 16 + 4 + 8
     assert fake_vllm.seen["max_num_batched_tokens"] == 16 * 2  # the biggest batch's prompts in one step
+    assert fake_vllm.seen["hf_overrides"] == {"max_position_embeddings": 28}  # 16 + 4 + 8 > the model's 16
     assert out["kv_cache_tokens"] == 1600.0 and out["kv_bytes_per_token"] == 1.0
     assert [(r["context"], r["batch"]) for r in out["rows"]] == [(8, 1), (8, 2), (16, 1), (16, 2)]
     r = out["rows"][-1]
@@ -221,13 +231,16 @@ def test_advisor_script_end_to_end(small_cfg, tiny_llama, tokenizer, monkeypatch
 
     # kvbench on the kept files
     monkeypatch.setattr(A, "BENCH_MODELS", {"toy": "E4"})
-    monkeypatch.setattr(A, "CONTEXTS", (8,))
+    monkeypatch.setattr(A, "CONTEXTS", (4, 8))
     monkeypatch.setattr(A, "BATCHES", (1, 2))
     calls = []
 
     def fake_worker(py, script, args, d, err):
         calls.append(args)
-        return {"rows": [{"context": 8, "batch": b, "decode_tokens_per_s": 1.0} for b in args["batches"]],
+        if args["contexts"] == [8] and args["kv_cache_dtype"] == "fp8":  # one vLLM run failing
+            raise vllm_backend.VLLMError("vllm_worker failed (-6): CUDA error")
+        return {"rows": [{"context": c, "batch": b, "decode_tokens_per_s": 1.0} for c in args["contexts"]
+                         for b in args["batches"]],
                 "kv_cache_tokens": 2.0 if args["kv_cache_dtype"] == "fp8" else 1.0}
 
     monkeypatch.setattr("sdf.eval.worker.run_worker", fake_worker)
@@ -235,10 +248,14 @@ def test_advisor_script_end_to_end(small_cfg, tiny_llama, tokenizer, monkeypatch
                                                                             cfg.llamacpp_kv_cache_type == "q4_0" else 0.4})
     kv = A.kvbench(export_dir=str(out), windows=[[1] * 8, [2] * 8])
     krows = list(csv.DictReader((kv / "kv_bench.csv").open(encoding="utf-8")))
-    assert [c["kv_cache_dtype"] for c in calls] == ["auto", "fp8"] and calls[0]["mode"] == "kvbench"
-    assert [(r["engine"], r["kv_type"], r["batch"]) for r in krows] == [
-        (e, t, b) for v, l in (("auto", "f16"), ("fp8", "q4_0")) for e, t in (("vLLM", v), ("llama.cpp", l))
-        for b in ("1", "2")]
+    # one vLLM per context, so the failed one loses only its own rows
+    assert [(c["kv_cache_dtype"], c["contexts"]) for c in calls] == [("auto", [4]), ("auto", [8]), ("fp8", [4]),
+                                                                       ("fp8", [8])] and calls[0]["mode"] == "kvbench"
+    want = [(e, t, c, b) for v, l in (("auto", "f16"), ("fp8", "q4_0")) for e, t in (("vLLM", v), ("llama.cpp", l))
+            for c in ("4", "8") for b in ("1", "2")]
+    want[want.index(("vLLM", "fp8", "8", "1")):want.index(("vLLM", "fp8", "8", "2")) + 1] = [("vLLM", "fp8", "8", "")]
+    assert [(r["engine"], r["kv_type"], r["context"], r["batch"]) for r in krows] == want
+    assert [r["error"] for r in krows if r.get("error")] == ["vllm_worker failed (-6): CUDA error"]
     assert {r["kv_cache_gb"] for r in krows if r["kv_type"] == "q4_0"} == {"0.1"}
     with pytest.raises(SystemExit, match="run export first"):
         A.kvbench(export_dir=str(tmp_path / "nothing"), windows=[[1] * 8, [2] * 8])
