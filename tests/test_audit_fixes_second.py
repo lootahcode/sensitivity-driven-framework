@@ -160,9 +160,15 @@ def test_colab_stage1_runs_the_methods_it_is_given(monkeypatch, argv, namespace,
     monkeypatch.chdir(REPO)  # the script changes directory to the repository
     # as on Colab, also when the tests run on the PC, where D:\Thesis exists
     monkeypatch.setattr("sdf.utils.colab.results_root.__defaults__", ("/no/such/dir/x", "/content/thesis_compression"))
+    # never the real archive or results: on a Colab runtime that already holds results, packing them took the whole
+    # disk's worth of time (2026-11-30: 19 GB of kept models)
+    touched = []
+    monkeypatch.setattr("sdf.utils.colab.pack_results", lambda root, *a: touched.append(root))
+    monkeypatch.setattr("sdf.utils.colab.drop_old_archive", lambda *a: touched.append("drop"))
     with pytest.raises(_Stop):
         runpy.run_path(str(REPO / "scripts" / "colab_stage1.py"), init_globals=namespace)
     assert seen == {"methods": expected, "out": "/content/thesis_compression/results"}
+    assert "/content/thesis_compression" in touched  # the stand-in packed, not the real pack_results
 
 
 def test_colab_stage1_closes_its_summary_and_packs_the_results(monkeypatch, tmp_path):
