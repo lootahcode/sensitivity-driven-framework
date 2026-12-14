@@ -9,3 +9,6 @@ dist/
 runs/
 outputs/
 thesis_compression/
+
+# Local coding-assistant settings
+.claude/
