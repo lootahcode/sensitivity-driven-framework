@@ -5,6 +5,7 @@ FP16, size at most half of FP16; 30 tries, then 10 more each round; perplexity m
 
     python scripts/mistral_20261130.py baseline           # FP16 Mistral: vLLM decode, accuracy, size -> baseline.json
     python scripts/mistral_20261130.py search 30 [RUN_ID]  # the search, limits from baseline.json; then 40, 50, ...
+    python scripts/mistral_20261130.py search-size 40 [RUN_ID]  # accuracy + size search (2026-12-15); then 50, 60, ...
 
 Settings come from main.py's build_config() (a Colab wrapper sets VLLM_PYTHON etc. on main), with the overrides
 below. Both steps share CACHE_DIR, so the search reuses the FP16 baseline and each round reuses the tries before it
@@ -33,6 +34,11 @@ OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
 # weight-only techniques only (Mohammad, 2026-11-30, "ok yes"): the WxAy rows run in vLLM eager mode at 35-42 ms per
 # token on TinyLlama against ~2 ms, so they cannot beat FP16 speed; no extra SpQR/QuIP/QuIP# tries (WxAy too)
 STAGE1 = ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
+# second search (Mohammad, 2026-12-15: "continue the tries and look for the lowest size and highest accuracy"; "no
+# need to run with limits, just keep running and give me the best results you found for each category"): goals
+# accuracy and predicted size, no limits, Stage 3 may also skip the KV step; rounds of 10 tries until the units run low
+SIZE_RUN = "20261215-colab-a100-mistral7b-v0.3-acc-size-q500-b{budget}"
+SIZE_OBJECTIVES = ["downstream_acc_mean", "predicted_weight_memory_gb"]
 
 
 def _cfg(run_id: str, **over: Any):
@@ -114,8 +120,26 @@ def search(budget: str, run_id: str | None = None, baseline_json: str | None = N
     return run_search(start_run(cfg), **(inject or {}))
 
 
+def search_size(budget: str, run_id: str | None = None, inject: dict[str, Any] | None = None) -> dict[str, Path]:
+    """MOBO with `budget` tries for the highest accuracy (500 questions per task) and the smallest predicted size, with
+    no limits; Stage 3 may also pick no KV compression. Earlier tries are reused from search_tried.csv."""
+    import main
+    from sdf.run import start_run
+    from sdf.search import run_search
+    from sdf.stages.methods import NO_KV
+
+    cfg = _cfg(run_id or SIZE_RUN.format(budget=budget), **{
+        **_no_limits(), "search.accuracy_try_limit": TRY_QUESTIONS, "eval.downstream_limit": None,  # final: full sets
+        "search.stage1_methods": STAGE1, "search.extra_stage1": [],
+        "search.stage3_methods": [*main.SEARCH_STAGE3, NO_KV],
+        "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": SIZE_OBJECTIVES,
+        "search.latency_metric": "vllm_decode_ms_per_token",
+        "stage0.joint_refine_rounds": main.SEARCH_REFINE_ROUNDS})
+    return run_search(start_run(cfg), **(inject or {}))
+
+
 if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else ""
-    if what not in ("baseline", "search"):
+    if what not in ("baseline", "search", "search-size"):
         raise SystemExit(__doc__)
-    print(globals()[what](*sys.argv[2:]))
+    print(globals()[what.replace("-", "_")](*sys.argv[2:]))
