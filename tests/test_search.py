@@ -550,3 +550,23 @@ def test_mobo_does_not_keep_proposing_a_point_that_fails_after_building(cfg, mon
     assert not study.get_trials(states=(TrialState.FAIL,))  # the failures taught the model
     late = rec.trials[10:]
     assert sum(t["point"]["stage3_method"] == "h2o" for t in late) / len(late) < 0.25
+
+
+def test_no_prune_choice_builds_the_unpruned_model(cfg, tiny_llama, tokenizer):
+    """Mohammad, 2026-12-15: "no kv cache no pruning can be one of the settings": no_prune is unstructured pruning at a
+    share of 0, so nothing is removed and it is the same point (and cache entry) as that."""
+    from sdf.search_space import NO_PRUNE
+
+    cfg = cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                              "search.stage3_methods": ["rtn_kv", "none"]})
+    ctx = start_run(cfg)
+    kw = _kw(tiny_llama, tokenizer)
+    r = evaluate(ctx, _point(cfg, stage2_method=NO_PRUNE, stage3_method="none", prune_ratio_aggressive=0.2), **kw)
+    assert "error" not in r, r
+    assert r["metrics"].get("decoder_weights_removed", 0) == 0
+    same = evaluate(ctx, _point(cfg, stage2_method="unstructured_prune", stage3_method="none",
+                                prune_ratio_aggressive=0.0), **kw)
+    assert same["cached"] and same["dir"] == r["dir"]
+    pruned = evaluate(ctx, _point(cfg, stage2_method="unstructured_prune", stage3_method="none",
+                                  prune_ratio_aggressive=0.2), **kw)
+    assert pruned["dir"] != r["dir"]

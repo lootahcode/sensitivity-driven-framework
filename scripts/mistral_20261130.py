@@ -36,7 +36,8 @@ OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
 STAGE1 = ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
 # second search (Mohammad, 2026-12-15: "continue the tries and look for the lowest size and highest accuracy"; "no
 # need to run with limits, just keep running and give me the best results you found for each category"): goals
-# accuracy and predicted size, no limits, Stage 3 may also skip the KV step; rounds of 10 tries until the units run low
+# accuracy and predicted size, no limits, Stage 2 may also skip pruning and Stage 3 the KV step ("no kv cache no
+# pruning can be one of the settings"); rounds of 10 tries until the units run low
 SIZE_RUN = "20261215-colab-a100-mistral7b-v0.3-acc-size-q500-b{budget}"
 SIZE_OBJECTIVES = ["downstream_acc_mean", "predicted_weight_memory_gb"]
 
@@ -122,16 +123,17 @@ def search(budget: str, run_id: str | None = None, baseline_json: str | None = N
 
 def search_size(budget: str, run_id: str | None = None, inject: dict[str, Any] | None = None) -> dict[str, Path]:
     """MOBO with `budget` tries for the highest accuracy (500 questions per task) and the smallest predicted size, with
-    no limits; Stage 3 may also pick no KV compression. Earlier tries are reused from search_tried.csv."""
+    no limits; Stage 2 may also pick no pruning and Stage 3 no KV compression. Earlier tries are reused from search_tried.csv."""
     import main
     from sdf.run import start_run
     from sdf.search import run_search
+    from sdf.search_space import NO_PRUNE
     from sdf.stages.methods import NO_KV
 
     cfg = _cfg(run_id or SIZE_RUN.format(budget=budget), **{
         **_no_limits(), "search.accuracy_try_limit": TRY_QUESTIONS, "eval.downstream_limit": None,  # final: full sets
         "search.stage1_methods": STAGE1, "search.extra_stage1": [],
-        "search.stage3_methods": [*main.SEARCH_STAGE3, NO_KV],
+        "search.stage2_methods": [*main.SEARCH_STAGE2, NO_PRUNE], "search.stage3_methods": [*main.SEARCH_STAGE3, NO_KV],
         "search.searchers": ["mobo"], "search.budget": int(budget), "search.objectives": SIZE_OBJECTIVES,
         "search.latency_metric": "vllm_decode_ms_per_token",
         "stage0.joint_refine_rounds": main.SEARCH_REFINE_ROUNDS})

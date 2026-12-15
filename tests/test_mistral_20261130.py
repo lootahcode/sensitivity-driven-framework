@@ -120,6 +120,7 @@ def test_search_size_runs_mobo_on_accuracy_and_size_without_limits(M, monkeypatc
     assert cfg.search.searchers == ["mobo"] and cfg.search.budget == 40
     assert cfg.search.stage1_methods == ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
     assert "none" in cfg.search.stage3_methods and "kvquant" in cfg.search.stage3_methods
+    assert cfg.search.stage2_methods == ["unstructured_prune", "structured_prune", "no_prune"]
     assert cfg.search.accuracy_try_limit == 500 and cfg.eval.downstream_limit is None
     r = cfg.requirement
     assert (r.min_accuracy, r.target_latency_ms, r.target_memory_gb, r.target_ppl, r.target_vllm_ppl) == (None,) * 5

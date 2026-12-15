@@ -31,7 +31,7 @@ from sdf.config import FrameworkConfig, config_hash
 from sdf.eval.keep import keep_models, keeping
 from sdf.requirements import RequirementCheck, with_limit_metrics
 from sdf.run import RunContext
-from sdf.search_space import NO_QUANT, SEARCH_SPACE, Param, SearchSpace
+from sdf.search_space import NO_PRUNE, NO_QUANT, SEARCH_SPACE, Param, SearchSpace
 from sdf.utils.cache import atomic_write_text
 from sdf.utils.logging import get_logger
 
@@ -87,6 +87,9 @@ def evaluate(ctx: RunContext, point: dict[str, Any], max_windows: int | None = N
     Cached by point and settings, so a point two searchers try is built once. Returns {"metrics", "met",
     "shortfall", "dir"}, or {"error", "dir"} when the setting cannot be built or measured."""
     point = technique_space(ctx.cfg).validate(point)
+    if point["stage2_method"] == NO_PRUNE:  # no pruning: unstructured pruning with a share of 0 prunes nothing, and
+        # shares the model and cache of that point
+        point = {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
     cfg = ctx.cfg.with_overrides({"stage0.pruning_levels": [], "stage0.joint_plan": ctx.cfg.search.joint_plan,
                                   "stage0.low_threshold": point.get("low_threshold", ctx.cfg.stage0.low_threshold),
                                   **({"eval.max_windows": max_windows} if max_windows else {})})
