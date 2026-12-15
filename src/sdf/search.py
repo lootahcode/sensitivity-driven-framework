@@ -80,16 +80,22 @@ def technique_space(cfg: FrameworkConfig) -> SearchSpace:
     ])
 
 
+def built_point(point: dict[str, Any]) -> dict[str, Any]:
+    """The point as it is built: NO_PRUNE (no pruning) is unstructured pruning with a share of 0, which prunes
+    nothing, so it shares that point's model, cache and search_tried.csv row (Mohammad, 2026-12-15: "no kv cache no
+    pruning can be one of the settings"). Every key is made from this, never from the NO_PRUNE name."""
+    if point.get("stage2_method") == NO_PRUNE:
+        return {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
+    return point
+
+
 def evaluate(ctx: RunContext, point: dict[str, Any], max_windows: int | None = None,
              model_factory: Callable | None = None, tokenizer=None,
              text_loader: Callable | None = None) -> dict[str, Any]:
     """Build and measure the chained model of `point` on `max_windows` evaluation windows (None: cfg.eval's).
     Cached by point and settings, so a point two searchers try is built once. Returns {"metrics", "met",
     "shortfall", "dir"}, or {"error", "dir"} when the setting cannot be built or measured."""
-    point = technique_space(ctx.cfg).validate(point)
-    if point["stage2_method"] == NO_PRUNE:  # no pruning: unstructured pruning with a share of 0 prunes nothing, and
-        # shares the model and cache of that point
-        point = {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
+    point = built_point(technique_space(ctx.cfg).validate(point))
     cfg = ctx.cfg.with_overrides({"stage0.pruning_levels": [], "stage0.joint_plan": ctx.cfg.search.joint_plan,
                                   "stage0.low_threshold": point.get("low_threshold", ctx.cfg.stage0.low_threshold),
                                   **({"eval.max_windows": max_windows} if max_windows else {})})
@@ -285,6 +291,7 @@ class Recorder:
 
     def __call__(self, point: dict[str, Any], windows: int | None = None) -> dict[str, Any]:
         windows = windows or self.full
+        point = built_point(point)  # before any key: search_tried.csv and the cache know no NO_PRUNE technique
         t0 = time.perf_counter()
         earlier = self.tried.get(self.ctx, point, windows) if self.tried else None
         r = earlier or (self.evaluator or evaluate)(self.ctx, point, None if windows == self.full else windows, **self.kw)

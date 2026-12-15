@@ -570,3 +570,23 @@ def test_no_prune_choice_builds_the_unpruned_model(cfg, tiny_llama, tokenizer):
     pruned = evaluate(ctx, _point(cfg, stage2_method="unstructured_prune", stage3_method="none",
                                   prune_ratio_aggressive=0.2), **kw)
     assert pruned["dir"] != r["dir"]
+
+
+def test_no_prune_point_is_keyed_as_unpruned_before_search_tried_csv(cfg, tiny_llama, tokenizer):
+    """Colab 2026-12-15: MOBO's first no_prune proposal crashed in the search_tried.csv key (KeyError 'no_prune')
+    before evaluate() mapped it. The Recorder now keys it as unstructured pruning at share 0, and an earlier run's
+    row for that point is reused."""
+    from sdf.search_space import NO_PRUNE
+
+    cfg = cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                              "search.stage3_methods": ["rtn_kv", "none"]})
+    old, new = start_run(cfg), start_run(cfg)
+    kw = _kw(tiny_llama, tokenizer)
+    no_prune = _point(cfg, stage2_method=NO_PRUNE, stage3_method="none")
+    first = Recorder(old, "mobo", 6, tried=search.TriedLog(search.tried_path(old), "old"), **kw)(no_prune)
+    assert first["ok"] and first["point"]["stage2_method"] == "unstructured_prune"
+    assert first["point"]["prune_ratio_aggressive"] == 0.0
+    log = search.TriedLog(search.tried_path(new), "new")
+    assert log.get(new, no_prune | {"stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}, 6)
+    again = Recorder(new, "mobo", 6, tried=log, **kw)(no_prune)  # a later run: reused, not built again
+    assert again["ok"] and again["earlier_run"] == "old"
