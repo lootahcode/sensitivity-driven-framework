@@ -572,6 +572,20 @@ def test_no_prune_choice_builds_the_unpruned_model(cfg, tiny_llama, tokenizer):
     assert pruned["dir"] != r["dir"]
 
 
+def test_no_prune_needs_unstructured_pruning_down_to_share_0(cfg):
+    """Review 2026-12-16: no_prune is built as unstructured pruning at share 0, so a space without that point would
+    crash the whole search on its first no-pruning try; the space refuses such a config up front."""
+    from sdf.search_space import NO_PRUNE
+
+    with pytest.raises(ValueError, match="no_prune"):
+        technique_space(cfg.with_overrides({"search.stage2_methods": ["structured_prune", NO_PRUNE]}))
+    with pytest.raises(ValueError, match="no_prune"):
+        technique_space(cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                                            "search.ranges": {"prune_ratio_aggressive": [0.1, 0.3]}}))
+    technique_space(cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                                        "search.ranges": {"prune_ratio_aggressive": [0.0, 0.3]}}))
+
+
 def test_no_prune_point_is_keyed_as_unpruned_before_search_tried_csv(cfg, tiny_llama, tokenizer):
     """Colab 2026-12-15: MOBO's first no_prune proposal crashed in the search_tried.csv key (KeyError 'no_prune')
     before evaluate() mapped it. The Recorder now keys it as unstructured pruning at share 0, and an earlier run's

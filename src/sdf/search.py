@@ -73,6 +73,11 @@ def technique_space(cfg: FrameworkConfig) -> SearchSpace:
         params.append(Param("low_threshold", 0, 0.0, low=0.0, high=s.low_threshold_max))
     if NO_QUANT in s.stage1_methods and s.joint_plan:  # the joint plan has no 16-bit-only row to leave Stage 1 out
         raise ValueError(f"search.stage1_methods {NO_QUANT!r} (no quantization) needs search.joint_plan False")
+    lo = next(p.low for p in params if p.name == "prune_ratio_aggressive")
+    if NO_PRUNE in s.stage2_methods and ("unstructured_prune" not in s.stage2_methods or lo > 0):
+        # built_point turns no pruning into unstructured pruning at share 0, which this space must allow
+        raise ValueError(f"search.stage2_methods {NO_PRUNE!r} needs 'unstructured_prune' and prune_ratio_aggressive "
+                         "ranging down to 0")
     return SearchSpace(params + [
         Param("stage1_method", 1, s.stage1_methods[0], choices=tuple(s.stage1_methods)),
         Param("stage2_method", 2, s.stage2_methods[0], choices=tuple(s.stage2_methods)),
