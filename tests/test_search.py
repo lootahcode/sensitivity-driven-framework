@@ -550,3 +550,87 @@ def test_mobo_does_not_keep_proposing_a_point_that_fails_after_building(cfg, mon
     assert not study.get_trials(states=(TrialState.FAIL,))  # the failures taught the model
     late = rec.trials[10:]
     assert sum(t["point"]["stage3_method"] == "h2o" for t in late) / len(late) < 0.25
+
+
+def test_no_prune_choice_builds_the_unpruned_model(cfg, tiny_llama, tokenizer):
+    """Mohammad, 2026-12-15: "no kv cache no pruning can be one of the settings": no_prune is unstructured pruning at a
+    share of 0, so nothing is removed and it is the same point (and cache entry) as that."""
+    from sdf.search_space import NO_PRUNE
+
+    cfg = cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                              "search.stage3_methods": ["rtn_kv", "none"]})
+    ctx = start_run(cfg)
+    kw = _kw(tiny_llama, tokenizer)
+    r = evaluate(ctx, _point(cfg, stage2_method=NO_PRUNE, stage3_method="none", prune_ratio_aggressive=0.2), **kw)
+    assert "error" not in r, r
+    assert r["metrics"].get("decoder_weights_removed", 0) == 0
+    same = evaluate(ctx, _point(cfg, stage2_method="unstructured_prune", stage3_method="none",
+                                prune_ratio_aggressive=0.0), **kw)
+    assert same["cached"] and same["dir"] == r["dir"]
+    pruned = evaluate(ctx, _point(cfg, stage2_method="unstructured_prune", stage3_method="none",
+                                  prune_ratio_aggressive=0.2), **kw)
+    assert pruned["dir"] != r["dir"]
+
+
+def test_no_prune_needs_unstructured_pruning_down_to_share_0(cfg):
+    """Review 2026-12-16: no_prune is built as unstructured pruning at share 0, so a space without that point would
+    crash the whole search on its first no-pruning try; the space refuses such a config up front."""
+    from sdf.search_space import NO_PRUNE
+
+    with pytest.raises(ValueError, match="no_prune"):
+        technique_space(cfg.with_overrides({"search.stage2_methods": ["structured_prune", NO_PRUNE]}))
+    with pytest.raises(ValueError, match="no_prune"):
+        technique_space(cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                                            "search.ranges": {"prune_ratio_aggressive": [0.1, 0.3]}}))
+    technique_space(cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                                        "search.ranges": {"prune_ratio_aggressive": [0.0, 0.3]}}))
+
+
+def test_no_prune_point_is_keyed_as_unpruned_before_search_tried_csv(cfg, tiny_llama, tokenizer):
+    """Colab 2026-12-15: MOBO's first no_prune proposal crashed in the search_tried.csv key (KeyError 'no_prune')
+    before evaluate() mapped it. The Recorder now keys it as unstructured pruning at share 0, and an earlier run's
+    row for that point is reused."""
+    from sdf.search_space import NO_PRUNE
+
+    cfg = cfg.with_overrides({"search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                              "search.stage3_methods": ["rtn_kv", "none"]})
+    old, new = start_run(cfg), start_run(cfg)
+    kw = _kw(tiny_llama, tokenizer)
+    no_prune = _point(cfg, stage2_method=NO_PRUNE, stage3_method="none")
+    first = Recorder(old, "mobo", 6, tried=search.TriedLog(search.tried_path(old), "old"), **kw)(no_prune)
+    assert first["ok"] and first["point"]["stage2_method"] == "unstructured_prune"
+    assert first["point"]["prune_ratio_aggressive"] == 0.0
+    log = search.TriedLog(search.tried_path(new), "new")
+    assert log.get(new, no_prune | {"stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}, 6)
+    again = Recorder(new, "mobo", 6, tried=log, **kw)(no_prune)  # a later run: reused, not built again
+    assert again["ok"] and again["earlier_run"] == "old"
+
+
+def test_a_run_without_limits_reports_no_prune_and_picks_a_final_model(cfg, tiny_llama, tokenizer, monkeypatch):
+    """Colab 2026-12-16: the accuracy + size search (Mohammad 2026-12-15: "no need to run with limits") ended in
+    KeyError 'no_prune' while writing the report, and built no final model because no try "met" limits that were not
+    set. Without limits every try is within them, the report labels "No pruning", and the final pick runs."""
+    from sdf.search_space import NO_PRUNE
+
+    c = cfg.with_overrides({"requirement.target_memory_gb": None, "search.searchers": ["mobo"], "search.budget": 2,
+                            "search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                            "search.stage3_methods": ["rtn_kv", "none"]})
+    assert c.requirement.check({}).targets_set is False
+    monkeypatch.setitem(search.SEARCHERS, "mobo", lambda rec, space, budget, seed, **kw: [rec(space.make(
+        {"stage2_method": s2, "stage3_method": "none", "calib_samples": 16})) for s2 in (NO_PRUNE, "unstructured_prune")])
+    picked = []
+    monkeypatch.setattr(search, "final_model", lambda ctx, trials, tasks, **kw: picked.extend(trials))
+    out = run_search(start_run(c), **_kw(tiny_llama, tokenizer))
+    trials = json.loads(out["search_trials"].read_text())
+    assert len(trials) == 2 and all(t["ok"] and t["met"] for t in trials)
+    assert min((t for t in picked if t["full"] and t["met"]), key=lambda t: t["values"])
+    assert "No pruning" in out["search_report"].read_text()
+
+
+def test_within_limits_counts_a_run_without_limits():
+    from sdf.requirements import RequirementCheck
+
+    assert search.within_limits(RequirementCheck(met=None, targets_set=False))
+    assert search.within_limits(RequirementCheck(met=True))
+    assert not search.within_limits(RequirementCheck(met=False))
+    assert not search.within_limits(RequirementCheck(met=None))  # limits set but a number not measured

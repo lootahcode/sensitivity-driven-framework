@@ -104,3 +104,23 @@ def test_baseline_uses_the_tries_questions_per_task(M, monkeypatch):
                         {"metrics": FP16, "dir": "x"})
     M.baseline()
     assert seen["cfg"].eval.downstream_limit == M.TRY_QUESTIONS == 500
+
+
+
+def test_search_size_runs_mobo_on_accuracy_and_size_without_limits(M, monkeypatch):
+    """Mohammad 2026-12-15: lowest size and highest accuracy, "no need to run with limits"."""
+    from sdf import search
+
+    seen = {}
+    monkeypatch.setattr(search, "run_search", lambda ctx, **kw: seen.setdefault("cfg", ctx.cfg))
+    M.search_size("40")
+    cfg = seen["cfg"]
+    assert cfg.run.run_id == "20261215-colab-a100-mistral7b-v0.3-acc-size-q500-b40"
+    assert cfg.search.objectives == ["downstream_acc_mean", "predicted_weight_memory_gb"]
+    assert cfg.search.searchers == ["mobo"] and cfg.search.budget == 40
+    assert cfg.search.stage1_methods == ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
+    assert "none" in cfg.search.stage3_methods and "kvquant" in cfg.search.stage3_methods
+    assert cfg.search.stage2_methods == ["unstructured_prune", "structured_prune", "no_prune"]
+    assert cfg.search.accuracy_try_limit == 500 and cfg.eval.downstream_limit is None
+    r = cfg.requirement
+    assert (r.min_accuracy, r.target_latency_ms, r.target_memory_gb, r.target_ppl, r.target_vllm_ppl) == (None,) * 5

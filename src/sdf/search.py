@@ -31,7 +31,7 @@ from sdf.config import FrameworkConfig, config_hash
 from sdf.eval.keep import keep_models, keeping
 from sdf.requirements import RequirementCheck, with_limit_metrics
 from sdf.run import RunContext
-from sdf.search_space import NO_QUANT, SEARCH_SPACE, Param, SearchSpace
+from sdf.search_space import NO_PRUNE, NO_QUANT, SEARCH_SPACE, Param, SearchSpace
 from sdf.utils.cache import atomic_write_text
 from sdf.utils.logging import get_logger
 
@@ -73,11 +73,25 @@ def technique_space(cfg: FrameworkConfig) -> SearchSpace:
         params.append(Param("low_threshold", 0, 0.0, low=0.0, high=s.low_threshold_max))
     if NO_QUANT in s.stage1_methods and s.joint_plan:  # the joint plan has no 16-bit-only row to leave Stage 1 out
         raise ValueError(f"search.stage1_methods {NO_QUANT!r} (no quantization) needs search.joint_plan False")
+    lo = next(p.low for p in params if p.name == "prune_ratio_aggressive")
+    if NO_PRUNE in s.stage2_methods and ("unstructured_prune" not in s.stage2_methods or lo > 0):
+        # built_point turns no pruning into unstructured pruning at share 0, which this space must allow
+        raise ValueError(f"search.stage2_methods {NO_PRUNE!r} needs 'unstructured_prune' and prune_ratio_aggressive "
+                         "ranging down to 0")
     return SearchSpace(params + [
         Param("stage1_method", 1, s.stage1_methods[0], choices=tuple(s.stage1_methods)),
         Param("stage2_method", 2, s.stage2_methods[0], choices=tuple(s.stage2_methods)),
         Param("stage3_method", 3, s.stage3_methods[0], choices=tuple(s.stage3_methods)),
     ])
+
+
+def built_point(point: dict[str, Any]) -> dict[str, Any]:
+    """The point as it is built: NO_PRUNE (no pruning) is unstructured pruning with a share of 0, which prunes
+    nothing, so it shares that point's model, cache and search_tried.csv row (Mohammad, 2026-12-15: "no kv cache no
+    pruning can be one of the settings"). Every key is made from this, never from the NO_PRUNE name."""
+    if point.get("stage2_method") == NO_PRUNE:
+        return {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
+    return point
 
 
 def evaluate(ctx: RunContext, point: dict[str, Any], max_windows: int | None = None,
@@ -86,7 +100,7 @@ def evaluate(ctx: RunContext, point: dict[str, Any], max_windows: int | None = N
     """Build and measure the chained model of `point` on `max_windows` evaluation windows (None: cfg.eval's).
     Cached by point and settings, so a point two searchers try is built once. Returns {"metrics", "met",
     "shortfall", "dir"}, or {"error", "dir"} when the setting cannot be built or measured."""
-    point = technique_space(ctx.cfg).validate(point)
+    point = built_point(technique_space(ctx.cfg).validate(point))
     cfg = ctx.cfg.with_overrides({"stage0.pruning_levels": [], "stage0.joint_plan": ctx.cfg.search.joint_plan,
                                   "stage0.low_threshold": point.get("low_threshold", ctx.cfg.stage0.low_threshold),
                                   **({"eval.max_windows": max_windows} if max_windows else {})})
@@ -139,9 +153,15 @@ def cached_point(ctx: RunContext, kind: str, key: dict[str, Any], tdir: Path, bu
             atomic_write_text(path, json.dumps({"key": key, "value": result}, default=str))  # memory): retried
     if "error" not in result:
         check = check_requirement(ctx.cfg, result["metrics"]) if limit else None
-        result = {**result, "met": check.met is True if check else True, "shortfall": check.shortfall if check else {},
+        result = {**result, "met": within_limits(check) if check else True, "shortfall": check.shortfall if check else {},
                   "unmeasured": check.unmeasured if check else []}
     return {**result, "dir": str(tdir), "cached": cached}
+
+
+def within_limits(check: RequirementCheck) -> bool:
+    """A try counts as within the limits when it meets them all, or when the run sets none (Mohammad, 2026-12-15:
+    "no need to run with limits"): then every try is a candidate for the final model."""
+    return check.met is True or not check.targets_set
 
 
 def check_requirement(cfg: FrameworkConfig, metrics: dict[str, Any]) -> RequirementCheck:
@@ -282,6 +302,7 @@ class Recorder:
 
     def __call__(self, point: dict[str, Any], windows: int | None = None) -> dict[str, Any]:
         windows = windows or self.full
+        point = built_point(point)  # before any key: search_tried.csv and the cache know no NO_PRUNE technique
         t0 = time.perf_counter()
         earlier = self.tried.get(self.ctx, point, windows) if self.tried else None
         r = earlier or (self.evaluator or evaluate)(self.ctx, point, None if windows == self.full else windows, **self.kw)
@@ -388,7 +409,7 @@ class TriedLog:
             return None
         r = json.loads(row["result"])
         check = check_requirement(ctx.cfg, r["metrics"])
-        return {**r, "met": check.met is True, "shortfall": check.shortfall, "unmeasured": check.unmeasured,
+        return {**r, "met": within_limits(check), "shortfall": check.shortfall, "unmeasured": check.unmeasured,
                 "cached": True, "run_id": row["run_id"]}
 
     def known(self, ctx: RunContext, full_windows: int, objectives: list[str],
@@ -418,7 +439,7 @@ class TriedLog:
                 if all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
                     out.append({"searcher": row["searcher"], "n": int(row["n"]), "point": point,
                                 "windows": full_windows, "full": True, "ok": True,
-                                "met": check_requirement(ctx.cfg, r["metrics"]).met is True, "values": values,
+                                "met": within_limits(check_requirement(ctx.cfg, r["metrics"])), "values": values,
                                 "metrics": r["metrics"], "earlier_run": row["run_id"], "from_log": True})
             except Exception as e:  # noqa: BLE001
                 log.warning("search_tried.csv: skipping a row that no longer fits: %s", e)
