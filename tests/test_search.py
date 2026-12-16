@@ -590,3 +590,33 @@ def test_no_prune_point_is_keyed_as_unpruned_before_search_tried_csv(cfg, tiny_l
     assert log.get(new, no_prune | {"stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}, 6)
     again = Recorder(new, "mobo", 6, tried=log, **kw)(no_prune)  # a later run: reused, not built again
     assert again["ok"] and again["earlier_run"] == "old"
+
+
+def test_a_run_without_limits_reports_no_prune_and_picks_a_final_model(cfg, tiny_llama, tokenizer, monkeypatch):
+    """Colab 2026-12-16: the accuracy + size search (Mohammad 2026-12-15: "no need to run with limits") ended in
+    KeyError 'no_prune' while writing the report, and built no final model because no try "met" limits that were not
+    set. Without limits every try is within them, the report labels "No pruning", and the final pick runs."""
+    from sdf.search_space import NO_PRUNE
+
+    c = cfg.with_overrides({"requirement.target_memory_gb": None, "search.searchers": ["mobo"], "search.budget": 2,
+                            "search.stage2_methods": ["unstructured_prune", NO_PRUNE],
+                            "search.stage3_methods": ["rtn_kv", "none"]})
+    assert c.requirement.check({}).targets_set is False
+    monkeypatch.setitem(search.SEARCHERS, "mobo", lambda rec, space, budget, seed, **kw: [rec(space.make(
+        {"stage2_method": s2, "stage3_method": "none", "calib_samples": 16})) for s2 in (NO_PRUNE, "unstructured_prune")])
+    picked = []
+    monkeypatch.setattr(search, "final_model", lambda ctx, trials, tasks, **kw: picked.extend(trials))
+    out = run_search(start_run(c), **_kw(tiny_llama, tokenizer))
+    trials = json.loads(out["search_trials"].read_text())
+    assert len(trials) == 2 and all(t["ok"] and t["met"] for t in trials)
+    assert min((t for t in picked if t["full"] and t["met"]), key=lambda t: t["values"])
+    assert "No pruning" in out["search_report"].read_text()
+
+
+def test_within_limits_counts_a_run_without_limits():
+    from sdf.requirements import RequirementCheck
+
+    assert search.within_limits(RequirementCheck(met=None, targets_set=False))
+    assert search.within_limits(RequirementCheck(met=True))
+    assert not search.within_limits(RequirementCheck(met=False))
+    assert not search.within_limits(RequirementCheck(met=None))  # limits set but a number not measured

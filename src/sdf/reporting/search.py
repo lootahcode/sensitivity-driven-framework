@@ -75,9 +75,12 @@ SETTING_NAMES = {"sensitive_threshold": "Protection threshold", "prune_ratio_agg
 
 def setting_value(name: str, value: Any) -> str:
     """A setting in words: techniques by their label, numbers rounded."""
+    from sdf.search_space import NO_PRUNE
     from sdf.stages.methods import METHODS
     from sdf.stages.runner import stage1_row
 
+    if name == "stage2_method" and value == NO_PRUNE:  # a search choice, not a technique (search.built_point)
+        return "No pruning"
     if name == "stage1_method":
         return stage1_row(value)[0].label
     if name in ("stage2_method", "stage3_method"):

@@ -148,9 +148,15 @@ def cached_point(ctx: RunContext, kind: str, key: dict[str, Any], tdir: Path, bu
             atomic_write_text(path, json.dumps({"key": key, "value": result}, default=str))  # memory): retried
     if "error" not in result:
         check = check_requirement(ctx.cfg, result["metrics"]) if limit else None
-        result = {**result, "met": check.met is True if check else True, "shortfall": check.shortfall if check else {},
+        result = {**result, "met": within_limits(check) if check else True, "shortfall": check.shortfall if check else {},
                   "unmeasured": check.unmeasured if check else []}
     return {**result, "dir": str(tdir), "cached": cached}
+
+
+def within_limits(check: RequirementCheck) -> bool:
+    """A try counts as within the limits when it meets them all, or when the run sets none (Mohammad, 2026-12-15:
+    "no need to run with limits"): then every try is a candidate for the final model."""
+    return check.met is True or not check.targets_set
 
 
 def check_requirement(cfg: FrameworkConfig, metrics: dict[str, Any]) -> RequirementCheck:
@@ -398,7 +404,7 @@ class TriedLog:
             return None
         r = json.loads(row["result"])
         check = check_requirement(ctx.cfg, r["metrics"])
-        return {**r, "met": check.met is True, "shortfall": check.shortfall, "unmeasured": check.unmeasured,
+        return {**r, "met": within_limits(check), "shortfall": check.shortfall, "unmeasured": check.unmeasured,
                 "cached": True, "run_id": row["run_id"]}
 
     def known(self, ctx: RunContext, full_windows: int, objectives: list[str],
@@ -428,7 +434,7 @@ class TriedLog:
                 if all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
                     out.append({"searcher": row["searcher"], "n": int(row["n"]), "point": point,
                                 "windows": full_windows, "full": True, "ok": True,
-                                "met": check_requirement(ctx.cfg, r["metrics"]).met is True, "values": values,
+                                "met": within_limits(check_requirement(ctx.cfg, r["metrics"])), "values": values,
                                 "metrics": r["metrics"], "earlier_run": row["run_id"], "from_log": True})
             except Exception as e:  # noqa: BLE001
                 log.warning("search_tried.csv: skipping a row that no longer fits: %s", e)
