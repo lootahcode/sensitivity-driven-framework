@@ -105,6 +105,9 @@ def _backend_rows(backends: dict[str, Any]) -> list[list[str]]:
     return rows
 
 
+_TECH = ("stage1_method", "stage2_method", "prune_ratio_aggressive", "stage3_method")
+
+
 def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: SearchSpace,
                         intro: str | None = None, extras: list[dict[str, Any]] = (),
                         accuracy: dict[str, Any] | None = None, logged: list[dict[str, Any]] = ()) -> dict[str, Path]:
@@ -116,7 +119,13 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
     d = ctx.run_dir / "search"
     d.mkdir(parents=True, exist_ok=True)
     comparison = compare_searchers(trials, s.objectives)
-    front = sorted(pareto(trials), key=lambda t: t["values"][0])
+    # one row per model: tries that differ only in settings their techniques ignore build the same model, seen as the
+    # same techniques with the same results down to both perplexities (different models never tie on all of them)
+    front = {}
+    for t in pareto(trials):  # the earliest try of each model stays
+        front.setdefault((json.dumps([t["point"].get(n) for n in _TECH], default=str), tuple(t["values"]),
+                          str([t["metrics"].get(m) for m in ("ppl_val", "ppl_heldout")])), t)
+    front = sorted(front.values(), key=lambda t: t["values"][0])
     best = {o: min((t for t in trials if t["full"] and t["met"]), key=lambda t, i=i: t["values"][i], default=None)
             for i, o in enumerate(s.objectives)}
     names = [p.name for p in space.params]
@@ -151,7 +160,7 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
     acc_limit = "downstream_acc_mean" if cfg.requirement.min_accuracy is not None else None
     shown = list(dict.fromkeys(m for m in (s.objectives[0], s.memory_metric, *s.objectives[1:], s.ppl_metric, vllm_ppl,
                                            acc_limit, "ppl_heldout") if m))
-    tech = [n for n in ("stage1_method", "stage2_method", "prune_ratio_aggressive", "stage3_method") if n in names]
+    tech = [n for n in _TECH if n in names]
     rest = [n for n in names if n not in tech]
     lines = [
         "# Settings search", "",
@@ -166,7 +175,7 @@ def write_search_report(ctx: RunContext, trials: list[dict[str, Any]], space: Se
         "numbers), then Stage 3 (compressing the KV cache, the model's memory of earlier words). A setting is the "
         "technique of each stage plus the numbers that tune them (protection threshold, pruning share, calibration "
         f"text and so on). Only settings that meet the limit count ({_req(cfg)}). Among those the search looks for "
-        " and ".join(("the highest " if o in MAXIMISED else "the lowest ") + label(o).lower()
+        + " and ".join(("the highest " if o in MAXIMISED else "the lowest ") + label(o).lower()
                      for o in s.objectives) + ". Speed comes from vLLM, "
         "which runs the model up to Stage 2 (it cannot run the Stage 3 techniques); unstructured pruning keeps the "
         "removed numbers as zeros, so it does not make vLLM faster. "
