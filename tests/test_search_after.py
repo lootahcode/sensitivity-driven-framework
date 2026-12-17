@@ -163,3 +163,17 @@ def test_the_final_model_keeps_its_backend_files_in_the_run_folder(cfg, monkeypa
     ctx = start_run(c)
     final_model(ctx, [_trial(_point(c), 1, ppl_val=10.0)], [])
     assert folders == [ctx.run_dir / "search" / "final_model"] and keep._FOLDER.get() is None  # the tries keep none
+
+
+def test_report_names_its_goals_and_lists_each_model_once_on_the_trade_off_line(cfg):  # noqa: F811
+    """Mistral report 2026-12-16: the goals sentence ran " and " into its own opening ("looks for  and the
+    lowest ..."), and two tries that built the same model (they differ only in a setting the technique ignores) were
+    two rows of the trade-off table."""
+    ctx = start_run(cfg)
+    a = _trial(_point(cfg, calib_samples=16), 1, ppl_val=10.0)
+    same = _trial(_point(cfg, calib_samples=32), 2, ppl_val=10.0)  # same techniques and results: the same model
+    other = _trial(_point(cfg, calib_samples=16, prune_ratio_aggressive=0.5), 3, ppl_val=10.0)
+    other["values"] = [11.0, 0.9]  # better on one goal, worse on the other
+    text = write_search_report(ctx, [a, same, other], technique_space(cfg))["search_report"].read_text()
+    assert "the search looks for the lowest " in text and "looks for  and" not in text
+    assert "2 setting(s) are on the best trade-off line" in text
