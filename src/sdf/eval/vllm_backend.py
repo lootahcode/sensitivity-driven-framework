@@ -1,14 +1,17 @@
 """vLLM backend: real file size, weight memory, speed and perplexity of a Stage 1 weight or WxAy plan.
 
-A weight plan's model is saved as a GPTQ-format checkpoint at the plan's per-layer bits (`gptq_export`); a WxAy
+A weight plan's model is saved as a compressed-tensors checkpoint at the plan's per-layer bits that keeps the grid
+(scale and zero point per group) each technique rounded onto (`ct_export.export_weights`; a plan with 3-bit layers,
+which that format has no packing for here, as a GPTQ checkpoint re-rounded onto symmetric grids); a WxAy
 plan's (weights and activations per layer) as a compressed-tensors checkpoint that also tells vLLM each layer's
 activation bits (`ct_export`), run on vLLM's Humming kernels, which round the activations for real, without
 compiling the model (vLLM 0.31 fails to compile 4-bit activation rounding), so WxAy speeds are comparable only
 with each other. Both are
 measured by
 `vllm_worker` in the Python that has vLLM (`eval.vllm_python`; vLLM runs on Linux only, so run the whole pipeline
-inside WSL2 or Colab). vLLM re-rounds nothing further, but the export re-rounds the weights onto grids of their own,
-so `vllm_ppl_*` is comparable between rows, not with the HF perplexity. The uncompressed row (plan None) is saved
+inside WSL2 or Colab). A weight plan's file holds the HF model's weights (groups not on a uniform grid, e.g.
+AWQ's or SqueezeLLM's, are re-rounded onto min/max grids); a WxAy plan's weights are re-rounded onto symmetric
+grids, so its `vllm_ppl_*` is comparable between rows, not with the HF perplexity. The uncompressed row (plan None) is saved
 as plain FP16.
 """
 
@@ -34,7 +37,7 @@ log = get_logger(__name__)
 
 # Bump when a change alters the measured numbers, or turns cached error rows into measurable ones, so cached vLLM
 # results are not reused.
-VERSION = 6  # 6: a pruned model is exported with the bits-only plan (it was refused); 5: timings report their std across repeats; 4: prefix caching off, so prefill is a real prefill; 3: start-up memory share follows the free memory (rows failed vLLM's 0.92 check in 2)
+VERSION = 7  # 7: weight plans keep each technique's own grid (were re-rounded onto symmetric GPTQ grids); 6: a pruned model is exported with the bits-only plan (it was refused); 5: timings report their std across repeats; 4: prefix caching off, so prefill is a real prefill; 3: start-up memory share follows the free memory (rows failed vLLM's 0.92 check in 2)
 
 _NOTE = " Measured in vLLM, a program for running models on servers, after saving the model at the plan's bits."
 METRICS.update({
@@ -61,10 +64,11 @@ METRICS.update({
     "vllm_decode_ms_per_token_std": MetricSpec("vLLM decode time per token (std)", "ms", None,
                                                "spread of times per written word-piece (vLLM)",
                                                "How much the decode time per token varied between repeated runs."),
-    "vllm_ppl_val": MetricSpec("vLLM perplexity of the re-rounded file (validation half)", "", "lower", "prediction error of the re-rounded vLLM file (validation half)",
+    "vllm_ppl_val": MetricSpec("vLLM perplexity of the saved file (validation half)", "", "lower", "prediction error of the saved vLLM file (validation half)",
                                "Prediction error of the saved model on the validation half of the test text (lower is "
-                               "better). The weights are re-rounded when saved, so compare between rows only."),
-    "vllm_ppl_heldout": MetricSpec("vLLM perplexity of the re-rounded file (held-out half)", "", "lower", "prediction error of the re-rounded vLLM file (held-out half)",
+                               "better). Weight-only files keep each technique's rounding; files that also round "
+                               "the activations re-round the weights, so compare those between rows only."),
+    "vllm_ppl_heldout": MetricSpec("vLLM perplexity of the saved file (held-out half)", "", "lower", "prediction error of the saved vLLM file (held-out half)",
                                    "As the validation-half value, on the held-out half of the test text (lower is better)."),
 })
 MAIN_METRICS = ["vllm_size_gb", "vllm_decode_ms_per_token", "vllm_ppl_val"]
@@ -93,9 +97,14 @@ def measure(model: nn.Module, tokenizer: Any, plan: CompressionPlan | None, val:
             backend = "humming"  # the only vLLM kernels that round the activations (see ct_export)
         elif plan is not None and any(lp.bit_width < baseline_bits for lp in plan.layers):
             try:
-                size = gptq_export.export(model, tokenizer, plan, group_size, d / "model")
-            except ValueError as e:  # a bit width or shape the GPTQ format cannot hold
-                raise VLLMError(f"GPTQ export failed: {e}") from e
+                if all(lp.bit_width in ct_export.BITS for lp in plan.layers if lp.bit_width < baseline_bits):
+                    size = ct_export.export_weights(model, tokenizer, plan, group_size, d / "model", baseline_bits)
+                else:  # 3 bits: no compressed-tensors packing here; the GPTQ format re-rounds onto symmetric grids
+                    log.warning("vLLM: a layer width outside %s; saving in GPTQ format, re-rounded onto symmetric "
+                                "grids", ct_export.BITS)
+                    size = gptq_export.export(model, tokenizer, plan, group_size, d / "model")
+            except ValueError as e:  # a bit width or shape the format cannot hold
+                raise VLLMError(f"export failed: {e}") from e
         else:
             model.save_pretrained(d / "model", safe_serialization=True)
             tokenizer.save_pretrained(d / "model")

@@ -99,7 +99,8 @@ classDiagram
 
     RuntimeError <|-- VLLMError
     RuntimeError <|-- TRTLLMError
-    vllm_backend ..> gptq_export : mixed-bit GPTQ checkpoint
+    vllm_backend ..> ct_export : mixed-bit checkpoint, own grids
+    vllm_backend ..> gptq_export : 3-bit plans
     trtllm_backend ..> gptq_export
     vllm_backend ..> vllm_worker : subprocess, args.json
     trtllm_backend ..> trtllm_worker : subprocess, args.json

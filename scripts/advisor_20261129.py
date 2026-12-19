@@ -118,7 +118,7 @@ def export(run_id: str | None = None, inject: dict[str, Any] | None = None) -> P
     _summary(out_dir, "Quality of the exported files against the Hugging Face model", cfg, [
         "Rows: the stage-ablation rows without a KV step (Baseline, E1 quantization, E2 pruning, E4 both; pruning "
         f"share {ABLATION_PRUNE}), so Hugging Face, vLLM and llama.cpp run the same model. Hugging Face: the model in "
-        "memory (simulated rounding). vLLM: the saved GPTQ (or FP16) file; its task accuracy is scored by vLLM on "
+        "memory (simulated rounding). vLLM: the saved vLLM (or FP16) file; its task accuracy is scored by vLLM on "
         "the same lm-eval questions and token ids as Hugging Face (full task sets). llama.cpp: the saved GGUF; its "
         "perplexity tool scores only the second half of each window, so its perplexity is compared between rows "
         "only. Columns without a prefix are Hugging Face.", "",

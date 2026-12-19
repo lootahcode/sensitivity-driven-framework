@@ -179,12 +179,16 @@ def test_vllm_runs_a_wxay_plan_on_humming_kernels(monkeypatch):
     assert out["vllm_ppl_val"] == 1.0 and out["vllm_size_gb"] > 0
 
 
-def test_vllm_keeps_gptq_for_weight_plans_and_humming_for_any_wxay_plan(monkeypatch):
+def test_vllm_keeps_own_grids_for_weight_plans_and_humming_for_any_wxay_plan(monkeypatch):
     seen = _capture_worker(monkeypatch)
     cfg = EvalConfig(vllm_python="/opt/vllm/bin/python")
     w = torch.zeros(2, 4, dtype=torch.long)
     vllm_backend.measure(M(), Tok(), wplan([4, 8, 4]), w, w, cfg, 16, 128)
     assert seen["args"]["linear_backend"] is None and seen["args"]["act_layers"] == []
+    qc = seen["config"]["quantization_config"]
+    assert qc["quant_method"] == "compressed-tensors" and qc["config_groups"]["layer_0"]["weights"]["symmetric"] is False
+    assert qc["config_groups"]["layer_0"]["input_activations"] is None
+    vllm_backend.measure(M(), Tok(), wplan([3, 8, 4]), w, w, cfg, 16, 128)  # 3 bits: GPTQ format, as before
     assert seen["config"]["quantization_config"]["quant_method"] == "gptq"
     # 16-bit activations everywhere still take the WxAy format, so A16 and A8/A4 rows differ only in their bits
     vllm_backend.measure(M(), Tok(), wplan([4, 8, 4]), w, w, cfg, 16, 128, acts=aplan([16, 16, 16]))

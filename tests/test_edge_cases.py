@@ -234,7 +234,7 @@ def test_a_plan_the_export_cannot_hold_is_a_backend_error(monkeypatch):
 
     ids = torch.zeros(1, 4, dtype=torch.long)
     for mod, err in ((vllm_backend, vllm_backend.VLLMError), (trtllm_backend, trtllm_backend.TRTLLMError)):
-        with pytest.raises(err, match="GPTQ export failed"):  # 6 bits: no GPTQ packing exists
+        with pytest.raises(err, match="export failed"):  # 6 bits: no GPTQ packing exists
             mod.measure(_Model(), _Tok(), uniform_plan([0.0] * 3, 6, 0.0), ids, ids, EvalConfig(), 16, 128)
 
 
