@@ -1,5 +1,5 @@
 """Runs inside the Python that has vLLM installed (Linux; see eval.vllm_python): perplexity, speed and weight memory
-of one GPTQ-format checkpoint; with args "mode" "score" or "kvbench", the functions of those names instead.
+of one saved checkpoint (compressed-tensors, GPTQ or FP16); with args "mode" "score" or "kvbench", the functions of those names instead.
 Usage: python vllm_worker.py <args.json>; prints one JSON line."""
 
 from __future__ import annotations

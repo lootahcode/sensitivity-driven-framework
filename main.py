@@ -177,10 +177,11 @@ VLLM_PYTHON = None  # the Python of the vLLM install (Linux/Colab only), e.g. "/
 SEARCH_STAGE1 = [f"{w}_with_{a}" for w in ("rtn", "gptq", "awq", "omniquant", "squeezellm", "spqr", "efficientqat",
                                            "quip", "quipsharp", "pbllm", "bitsandbytes")
                  for a in ("rtn_act", "smoothquant")]
-# plus the weight-only techniques (16-bit activations; vLLM runs them through the GPTQ export with CUDA graphs, about
+# plus the weight-only techniques (16-bit activations; vLLM ran them through the GPTQ export with CUDA graphs, about
 # 2 ms per token, where WxAy rows run in eager mode at 35-42 ms): the WxAy rows stay (Mohammad, 2026-10-29: "Keep them
-# to prove that they make the model slower"). Only techniques on a uniform per-group grid, which the export re-rounds
-# faithfully; squeezellm, spqr, quip, quipsharp, pbllm and bitsandbytes store values the export would change
+# to prove that they make the model slower"). Only techniques on a uniform per-group grid, which the export keeps
+# (since 2026-12-19, with zero points; it re-rounded before); squeezellm, spqr, quip, quipsharp, pbllm and
+# bitsandbytes store values the export would change
 SEARCH_STAGE1 += ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
 SEARCH_STAGE2 = ["unstructured_prune", "structured_prune"]  # pruning techniques (low-rank cannot follow Stage 1)
 SEARCH_STAGE3 = ["rtn_kv", "quarot_kv", "kvquant", "h2o", "snapkv", "infinigen"]  # KV-cache techniques; "none" (alone

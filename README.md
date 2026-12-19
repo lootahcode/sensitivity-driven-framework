@@ -135,9 +135,11 @@ and run its cells top to bottom. `main.py` holds these settings except `MODE`, `
 | Cache | fresh: an empty `CACHE_DIR` (a new Colab session has one), so no earlier run's tries (`search_tried.csv`) are reused |
 
 Why the weight-only techniques: vLLM runs WxAy rows on Humming kernels in eager mode (`src/sdf/eval/vllm_worker.py`),
-35-42 ms per token, while weight-only rows go through the GPTQ export with CUDA graphs at about 2 ms per token
-(2026-10-07: GPTQ 1.98, RTN 2.06, AWQ 2.06). Only weight techniques on a uniform per-group grid are listed, which the
-export re-rounds faithfully. With a vLLM objective, or the latency or perplexity limit on a vLLM metric, every try runs vLLM
+35-42 ms per token, while weight-only rows went through the GPTQ export with CUDA graphs at about 2 ms per token
+(2026-10-07: GPTQ 1.98, RTN 2.06, AWQ 2.06). Only weight techniques on a uniform per-group grid are listed. Since
+2026-12-19 the weight-only export keeps each technique's own grid (compressed-tensors with zero points,
+`ct_export.export_weights`) instead of re-rounding onto symmetric GPTQ grids; the numbers above, and every vLLM
+number measured before that date, come from the re-rounding export. With a vLLM objective, or the latency or perplexity limit on a vLLM metric, every try runs vLLM
 (`sdf.search.tries_need_vllm`); otherwise tries run no backend, and vLLM, llama.cpp and TensorRT-LLM measure only the
 final model. A try whose vLLM measurement fails does not meet the latency limit.
 

@@ -37,7 +37,8 @@ def test_backend_perplexity_is_shown_but_not_won_or_lost(tmp_path):
     rep.compute_deltas()
     assert rep.verdict(rep.rows[1]) == (["ppl_val"], [], [])  # perplexity counts once
     assert all("vs_original_abs" in rep.rows[1].deltas[m] for m in backend)  # still in the tables
-    assert all("re-rounded" in METRICS[m].label for m in backend)
+    # llama.cpp and TensorRT-LLM files are re-rounded; vLLM weight-only files keep each technique's grid (2026-12-19)
+    assert all(("saved file" if m.startswith("vllm") else "re-rounded") in METRICS[m].label for m in backend)
 
 
 # 2026-10-19 #16 follow-up -------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ sequenceDiagram
     participant DS as eval.downstream
     participant LC as eval.llamacpp
     participant EX as eval.gptq_export
+    participant CT as eval.ct_export
     participant VB as eval.vllm_backend
     participant VW as vllm_worker (vLLM Python)
     participant TB as eval.trtllm_backend
@@ -30,7 +31,7 @@ sequenceDiagram
     end
     opt Stage 1 weight row and eval.vllm_python set
         BM->>VB: measure(...)
-        VB->>EX: export(model, plan): mixed-bit GPTQ checkpoint
+        VB->>CT: export_weights(model, plan): mixed-bit checkpoint on each technique's own grids
         VB->>VW: subprocess with args.json
         VW-->>VB: last stdout line: JSON metrics
         alt worker failed

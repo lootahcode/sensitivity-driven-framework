@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-19: vLLM weight-only export keeps each technique's own rounding grid
+
+- Mohammad, 2026-12-19: the perplexity rise after export is "an issue on our end", "fix it but dont run it, keep it
+  as it is in the paper". The GPTQ export re-rounded every weight onto a symmetric grid set by the largest weight of
+  its group, because vLLM 0.31 loads only sym=True GPTQ checkpoints; that dropped each technique's own grid (e.g.
+  OmniQuant's learned clipping) and raised the vLLM perplexity (OmniQuant 11.25 -> 12.96, RTN 10.44 -> 11.10 in the
+  advisor export check of 2026-11-30).
+- New `ct_export.own_grid` reads each group's step and whole zero point back from the rounded weights;
+  `ct_export.export_weights` writes them as a compressed-tensors checkpoint with `"symmetric": false` (vLLM 0.31's
+  WNA16 scheme with zero points), so the file holds the HF model's weights up to FP16 storage of the scale. Groups
+  not on a uniform grid (AWQ's column scales, SqueezeLLM, a float zero point) are re-rounded onto their min/max grid.
+  `vllm_backend` uses it for weight plans; a plan with 3-bit layers (no packing here) keeps the GPTQ export. WxAy
+  plans, llama.cpp and TensorRT-LLM are unchanged. `vllm_backend.VERSION` 7, so cached vLLM rows are measured again.
+- Not run on a GPU yet: in vLLM 0.31 (A100), 4-bit layers with zero points run on Marlin; 8-bit ones cannot (Marlin
+  takes zero points at 4 bits only) and go to the Conch or Humming kernels, so decode speeds may differ from the
+  GPTQ export's. Every vLLM number in the paper and thesis comes from the old export.
+- Tests: tests/test_own_grid_export.py (grids of RTN, GPTQ, OmniQuant, EfficientQAT kept, pruned zeros, unused
+  neighbour levels, AWQ fallback, zero points unpacked as vLLM does, the written checkpoint); tests/test_wxay_export.py
+  and tests/test_edge_cases.py follow the new format.
+
 ## 2026-11-25: KV-cache levels in the search, lightest first
 
 - Mohammad, 2026-11-24/25: with accuracy at least 0.60 as the goal, find the smallest model (decode under 2.5 ms, no
