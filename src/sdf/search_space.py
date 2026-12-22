@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 PER_CHANNEL = -1  # GPTQ convention: groupsize -1 means one scale per output channel
-NO_PRUNE = "no_prune"  # Stage 2 choice for search.stage2_methods: no pruning (Mohammad, 2026-12-15: "no kv cache no
+NO_PRUNE = "no_prune"  # Stage 2 choice for search.stage2_methods: no pruning (2026-12-15: "no kv cache no
 # pruning can be one of the settings"); built as unstructured pruning with a share of 0
 NO_QUANT = "no_quant"  # Stage 1 technique that leaves Stage 1 out (paper review, 2026-11-22: the stage ablation)
 

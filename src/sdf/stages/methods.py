@@ -83,7 +83,7 @@ class Method:
     # weights and activations quantized together (JointPlan): the standard row's (weight bits, activation bits),
     # None for the Stage 0 "original method" settings; None for a method that is not joint
     joint: tuple[int | None, int | None] | None = None
-    # most a Stage 2 method removes from one layer; plans asking for more are capped (structured: 75%, Mohammad
+    # most a Stage 2 method removes from one layer; plans asking for more are capped (structured: 75%,
     # 2026-10-13), and the row says so
     max_ratio: float | None = None
     # a Stage 3 technique that forgets words: its standard row keeps stage0.kv_standard_keep_ratio of them at 16 bits
@@ -166,7 +166,7 @@ def _rtn_kv_hooks(model: nn.Module, plan: KVPlan, s0) -> Iterator[None]:
 def _kv_method(rounding: str, forget: str) -> Callable[[MethodCall], ContextManager[dict[str, Any]]]:
     """apply() for a Stage 3 technique: keys and values rounded at each layer's planned bits (`rounding`: rtn,
     quarot or kvquant), and each layer's planned share of words kept with the `forget` rule (h2o, snapkv,
-    infinigen). Every technique follows the whole Stage 0 plan, bits and shares (Mohammad, 2026-10-18); rounding
+    infinigen). Every technique follows the whole Stage 0 plan, bits and shares (2026-10-18); rounding
     techniques forget with H2O's rule."""
     @contextmanager
     def apply(call: MethodCall) -> Iterator[dict[str, Any]]:
@@ -323,7 +323,7 @@ METHODS: dict[str, Method] = {m.name: m for m in [
     # every word, forgetting techniques at 16 bits keeping stage0.kv_standard_keep_ratio (H2O's 20%; SnapKV and
     # InfiniGen set no share: SnapKV a fixed word count, InfiniGen an attention threshold).
     # baseline; same rounding as the Stage 0 KV measurement. Its Our method row follows the whole plan, so it is the
-    # same computation as h2o's Our method row (Mohammad, 2026-10-18: "Whole plan")
+    # same computation as h2o's Our method row (2026-10-18: "Whole plan")
     Method("rtn_kv", 3, "Round-to-nearest KV cache", ("kv",), _kv_method("rtn", "h2o"), library="in repo (torch)",
            note=_KV_NOTE, framework_note="This row forgets with H2O's rule, so it matches H2O's Our method row.",
            version=2),  # 2: standard row timed with the Stage 3 attention code

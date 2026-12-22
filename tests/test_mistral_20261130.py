@@ -1,4 +1,4 @@
-"""scripts/mistral_20261130.py (Mohammad, 2026-11-30): FP16 Mistral baseline, then a MOBO search for accuracy and vLLM
+"""scripts/mistral_20261130.py (2026-11-30): FP16 Mistral baseline, then a MOBO search for accuracy and vLLM
 latency under limits taken from that baseline. The build and the search are stand-ins here."""
 
 import importlib.util
@@ -108,7 +108,7 @@ def test_baseline_uses_the_tries_questions_per_task(M, monkeypatch):
 
 
 def test_search_size_runs_mobo_on_accuracy_and_size_without_limits(M, monkeypatch):
-    """Mohammad 2026-12-15: lowest size and highest accuracy, "no need to run with limits"."""
+    """2026-12-15: lowest size and highest accuracy, "no need to run with limits"."""
     from sdf import search
 
     seen = {}

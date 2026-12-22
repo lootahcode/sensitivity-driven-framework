@@ -1,4 +1,4 @@
-"""Keeping the final model's backend files (Mohammad, 2026-11-01: "save every model produced by each test", "i mean
+"""Keeping the final model's backend files (2026-11-01: "save every model produced by each test", "i mean
 the model at the end of each run after stage 4"). Each backend exports into a temporary folder that is deleted after
 measuring; inside keep_models(folder) the exports of compressed models are moved to <folder>/<backend>/ instead."""
 

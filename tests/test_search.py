@@ -95,7 +95,7 @@ def test_evaluate_builds_the_chained_model_and_caches_it(cfg, tiny_llama, tokeni
 
 
 def test_bits_can_follow_the_threshold_instead_of_the_joint_plan(cfg, tiny_llama, tokenizer, monkeypatch):
-    # Mohammad, 2026-10-27, chose "Both": the 4/8 search with each layer's bits from the threshold (the joint plan
+    # 2026-10-27, chosen: "Both": the 4/8 search with each layer's bits from the threshold (the joint plan
     # kept every try above standard 4-bit size), in the high-threshold, light-pruning corner
     rows = []
     monkeypatch.setattr(runner, "stage1_row", lambda name: rows.append(name) or stage1_row(name))
@@ -123,7 +123,7 @@ def test_bits_can_follow_the_threshold_instead_of_the_joint_plan(cfg, tiny_llama
 
 
 def test_the_search_can_pick_a_low_threshold_for_3_bit_layers(cfg, tiny_llama, tokenizer):
-    # Mohammad, 2026-10-27, chose "Both": a 3-bit option for the least sensitive layers, next to the 4/8 search
+    # 2026-10-27, chosen: "Both": a 3-bit option for the least sensitive layers, next to the 4/8 search
     base = cfg.with_overrides({"search.joint_plan": False, "stage0.guard_top_k": 0})
     off, on = start_run(base), start_run(base.with_overrides({"search.low_threshold_max": 0.4}))
     assert "low_threshold" not in technique_space(base).make()  # off: the points of earlier runs stay the same
@@ -142,7 +142,7 @@ def test_the_search_can_pick_a_low_threshold_for_3_bit_layers(cfg, tiny_llama, t
 
 
 def test_an_earlier_runs_tries_without_3_bit_layers_still_count_in_the_final_pick(cfg):
-    # Mohammad, 2026-10-27, "Restart now with 3-bit layers": the 8/4 run's 0.909 GB model is the same model as
+    # 2026-10-27, "Restart now with 3-bit layers": the 8/4 run's 0.909 GB model is the same model as
     # low threshold 0, so it stays a candidate for the smallest model
     base = cfg.with_overrides({"search.joint_plan": False})
     old = start_run(base.with_overrides({"run.run_id": "a"}))
@@ -299,7 +299,7 @@ def _fake_evaluate(over=lambda p: p["sensitive_threshold"] > 0.3, crash=lambda p
 
 
 def test_more_tries_never_rebuild_a_combination_an_earlier_run_tried(cfg, monkeypatch):
-    # Mohammad, 2026-10-26: "if we run 30 tries and we do not find a suitable model, we add 10 more tries of
+    # 2026-10-26: "if we run 30 tries and we do not find a suitable model, we add 10 more tries of
     # DIFFERENT combinations"; the combinations tried are kept in a CSV with the cache
     built = []
     fake = _fake_evaluate(over=lambda p: False)
@@ -323,7 +323,7 @@ def test_more_tries_never_rebuild_a_combination_an_earlier_run_tried(cfg, monkey
 
 
 def test_the_final_pick_sees_an_earlier_runs_good_tries_this_run_did_not_propose_again(cfg, monkeypatch):
-    # the limit changed (Mohammad, 2026-10-26: "then increase the threshold to 11.5"), so the searcher proposes other
+    # the limit changed (2026-10-26: "then increase the threshold to 11.5"), so the searcher proposes other
     # points; the earlier run's models under the new limit must still count for the final model
     monkeypatch.setattr(search, "evaluate", _fake_evaluate(over=lambda p: False))
     picked = []
@@ -356,7 +356,7 @@ def test_the_final_pick_sees_an_earlier_runs_good_tries_this_run_did_not_propose
 
 def test_a_setting_the_techniques_do_not_read_never_makes_a_new_model(cfg, monkeypatch):
     # Colab, 2026-10-26: MOBO #22 and #23 differed only in QuaRot's key bits under RTN KV and built the same model
-    # twice; Mohammad: "must not retry combinations we already tried"
+    # twice; rule: "must not retry combinations we already tried"
     built = []
     fake = _fake_evaluate(over=lambda p: False)
 
@@ -392,7 +392,7 @@ def test_a_setting_the_techniques_do_not_read_never_makes_a_new_model(cfg, monke
 
 def test_two_thresholds_that_give_the_same_plan_build_one_model(cfg, tiny_llama, tokenizer, monkeypatch):
     # Colab, 2026-11-01, structonly run: #11, #14 and #17 (thresholds 0.8465 and 0.8418 between the same two layer
-    # ranks) gave the same 8/4-bit plan and the same numbers, yet each was built and used up a try; Mohammad: no
+    # ranks) gave the same 8/4-bit plan and the same numbers, yet each was built and used up a try; rule: no
     # repeated combinations
     c = cfg.with_overrides({"search.joint_plan": False, "stage0.guard_top_k": 0})
     ctx = start_run(c)
@@ -439,7 +439,7 @@ def test_a_3_bit_threshold_below_every_layer_keys_the_same_model_as_none(cfg):
 
 def test_an_extra_stage1_try_can_be_the_final_model(cfg, monkeypatch):
     # the 11.5 run: the QuIP# extra try (0.88 GB at 11.02) was smaller and better than every searcher's try, and the
-    # goal is the smallest model under the limit (Mohammad, 2026-10-26)
+    # goal is the smallest model under the limit (2026-10-26)
     fake = _fake_evaluate(over=lambda p: False)
     monkeypatch.setattr(search, "evaluate", lambda ctx, point, max_windows=None, **kw: (
         lambda r: {**r, "metrics": {**r["metrics"], "ppl_val": 9.0}} if point["stage1_method"].startswith("gptq")
@@ -553,7 +553,7 @@ def test_mobo_does_not_keep_proposing_a_point_that_fails_after_building(cfg, mon
 
 
 def test_no_prune_choice_builds_the_unpruned_model(cfg, tiny_llama, tokenizer):
-    """Mohammad, 2026-12-15: "no kv cache no pruning can be one of the settings": no_prune is unstructured pruning at a
+    """2026-12-15: "no kv cache no pruning can be one of the settings": no_prune is unstructured pruning at a
     share of 0, so nothing is removed and it is the same point (and cache entry) as that."""
     from sdf.search_space import NO_PRUNE
 
@@ -607,7 +607,7 @@ def test_no_prune_point_is_keyed_as_unpruned_before_search_tried_csv(cfg, tiny_l
 
 
 def test_a_run_without_limits_reports_no_prune_and_picks_a_final_model(cfg, tiny_llama, tokenizer, monkeypatch):
-    """Colab 2026-12-16: the accuracy + size search (Mohammad 2026-12-15: "no need to run with limits") ended in
+    """Colab 2026-12-16: the accuracy + size search (2026-12-15: "no need to run with limits") ended in
     KeyError 'no_prune' while writing the report, and built no final model because no try "met" limits that were not
     set. Without limits every try is within them, the report labels "No pruning", and the final pick runs."""
     from sdf.search_space import NO_PRUNE

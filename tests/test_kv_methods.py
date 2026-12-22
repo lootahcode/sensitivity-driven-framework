@@ -1,5 +1,5 @@
 """Stage 3 KV-cache techniques (stages/kv_methods.py): QuaRot KV, KVQuant, H2O, SnapKV, InfiniGen, and the runner
-rules for them (standard rows, the whole Stage 0 plan, backends run only the uncompressed row; Mohammad, 2026-10-18)."""
+rules for them (standard rows, the whole Stage 0 plan, backends run only the uncompressed row; 2026-10-18)."""
 
 import copy
 import json

@@ -1,4 +1,4 @@
-"""Pruning levels test, part of every Stage 0 run (Mohammad, 2026-10-13).
+"""Pruning levels test, part of every Stage 0 run (2026-10-13).
 
 Each Stage 2 pruning technique (Wanda, structured pruning of feed-forward channels, low-rank) prunes the FP16
 model at every level in `stage0.pruning_levels` (30% to 90% by default) on three sets of layers, and the
@@ -8,7 +8,7 @@ perplexity of each pruned model is measured:
 - non-guarded layers: every layer except the guarded ones (the top `guard_top_k` by layer-removal score).
 - guarded layers only: only the guarded layers.
 
-Nothing is rounded (pruning only). Mohammad picks the pruning share for Stage 2 after seeing the results.
+Nothing is rounded (pruning only). The pruning share for Stage 2 is picked after seeing the results.
 Structured pruning is capped as in Stage 2: at most 75% of a layer, or the layer's feed-forward share when that is
 lower (it removes only feed-forward channels; 78.6% in TinyLlama). A higher level is capped, and the row records
 the share really removed.
@@ -84,8 +84,8 @@ def feed_forward_share(model: nn.Module, layer: nn.Module) -> float:
 
 
 def layer_caps(model: nn.Module, max_ratio: float) -> list[float]:
-    """The most structured pruning removes from each decoder layer: `max_ratio` (75%, Mohammad 2026-10-13), or the
-    layer's feed-forward share when that is lower (it can remove nothing else; Mohammad 2026-10-13)."""
+    """The most structured pruning removes from each decoder layer: `max_ratio` (75%, 2026-10-13), or the
+    layer's feed-forward share when that is lower (it can remove nothing else; 2026-10-13)."""
     return [min(max_ratio, feed_forward_share(model, layer)) for layer in find_decoder_layers(model)]
 
 

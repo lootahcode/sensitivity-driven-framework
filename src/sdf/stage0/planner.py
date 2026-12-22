@@ -134,7 +134,7 @@ def uniform_plan(scores: list[float], bits: int, prune_ratio: float) -> Compress
 
 def decoder_share_removed(plan: CompressionPlan, layer_numel: list[int]) -> float:
     """Share of the decoder layers' Linear weights the plan prunes. Unlike PlanCost.sparsity it leaves out the
-    embeddings, output head and norms, which are never pruned (Mohammad, 2026-10-18)."""
+    embeddings, output head and norms, which are never pruned (2026-10-18)."""
     if len(plan.layers) != len(layer_numel):
         raise ValueError(f"layer counts differ: plan {len(plan.layers)}, sizes {len(layer_numel)}")
     return sum(lp.pruning_ratio * n for lp, n in zip(plan.layers, layer_numel)) / sum(layer_numel)
@@ -146,7 +146,7 @@ def level_tag(ratio: float) -> str:
 
 
 def cap_pruning(plan: CompressionPlan, caps: list[float]) -> CompressionPlan:
-    """`plan` with layer i pruned at most `caps[i]` (structured pruning, Mohammad 2026-10-13)."""
+    """`plan` with layer i pruned at most `caps[i]` (structured pruning, 2026-10-13)."""
     if len(caps) != len(plan.layers):
         raise ValueError(f"{len(caps)} caps for {len(plan.layers)} layers")
     return replace(plan, layers=tuple(replace(lp, pruning_ratio=min(lp.pruning_ratio, cap))
@@ -170,7 +170,7 @@ def same_size_pruning_plan(
     where the pruning goes. When the unguarded layers can't absorb it all (high ratios), they are emptied and
     the plan stays bigger than uniform; the caller sees that in the predicted cost.
 
-    `caps[l]`: the most layer l may lose (structured pruning, Mohammad 2026-10-13); what a capped layer cannot
+    `caps[l]`: the most layer l may lose (structured pruning, 2026-10-13); what a capped layer cannot
     take goes to the other unguarded layers, so the total still matches while they can hold it.
     """
     _check_ratio(prune_ratio)

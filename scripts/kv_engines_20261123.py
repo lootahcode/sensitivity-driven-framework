@@ -1,4 +1,4 @@
-"""The engines' own KV-cache methods on the two final models (Mohammad, 2026-11-23: "do both"; advisor point C3).
+"""The engines' own KV-cache methods on the two final models (2026-11-23: "do both"; advisor point C3).
 
 SnapKV and InfiniGen run only in Hugging Face (simulated), so they are replaced here by what the engines run for
 real: vLLM's 8-bit (FP8) KV cache and llama.cpp's 4-bit (q4_0) KV cache. Each model (FP16 baseline and the two final

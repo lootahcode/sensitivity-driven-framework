@@ -1,5 +1,5 @@
 """Every technique the Mistral-7B search may pick (main.py SEARCH_STAGE1/2/3) builds and measures a chained model on a
-tiny random MistralForCausalLM (Mohammad, 2026-11-30: "try mistral7b full framework"). Hugging Face only: vLLM is
+tiny random MistralForCausalLM (2026-11-30: "try mistral7b full framework"). Hugging Face only: vLLM is
 checked on the GPU suite."""
 
 import copy

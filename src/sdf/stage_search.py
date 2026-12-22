@@ -1,4 +1,4 @@
-"""The settings search folded into the stages (Mohammad, 2026-10-24: "the search layer makes it look redundant and
+"""The settings search folded into the stages (2026-10-24: "the search layer makes it look redundant and
 unnecessary. we should integrate it into another stage"; option B, then 2026-10-25: "do 1a2a, no refinement for any
 stage").
 

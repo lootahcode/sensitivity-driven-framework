@@ -416,7 +416,7 @@ def run_stage0(
     quant.save(rep.dir / "quant_plan.json")
     prune.save(rep.dir / "prune_plan.json")
     prune_same.save(rep.dir / "prune_plan_same_size.json")
-    for level in s0.pruning_levels:  # Stage 2 runs once per level (Mohammad, 2026-10-13)
+    for level in s0.pruning_levels:  # Stage 2 runs once per level (2026-10-13)
         tag = level_tag(level)
         ours = plan_compression(scores, candidate["sensitive_threshold"], level, s0.protected_bits,
                                 s0.compressed_bits, guarded, s0.low_threshold, s0.low_bits)
@@ -436,7 +436,7 @@ def run_stage0(
     profile.save(rep.dir / "sensitivity_profile.json")
     if joint is not None:  # optional output, after every plan Stage 1 needs is saved
         _joint_curves(rep, joint, cfg.model.name)
-    if s0.pruning_levels:  # after every plan is saved: measured pruning levels for Stage 2 (Mohammad, 2026-10-13)
+    if s0.pruning_levels:  # after every plan is saved: measured pruning levels for Stage 2 (2026-10-13)
         from sdf.stage0.pruning_levels import run_pruning_levels
 
         fp16_metrics = next((r.metrics for r in rep.rows if r.variant == "fp16" and r.status == "ok"), None)

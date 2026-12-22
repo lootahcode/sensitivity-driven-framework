@@ -69,7 +69,7 @@ class EvalConfig:
     # (llama-quantize, llama-bench, llama-perplexity) and the path of its convert_hf_to_gguf.py. None = not measured.
     llamacpp_dir: str | None = None
     llamacpp_convert: str | None = None
-    # llama.cpp's own key/value cache storage (--cache-type-k/-v, both the same; Mohammad, 2026-11-23: measure the
+    # llama.cpp's own key/value cache storage (--cache-type-k/-v, both the same; 2026-11-23: measure the
     # engines' own KV-cache methods for real). A quantized value cache needs flash attention, which llama.cpp's
     # default (auto) turns on. Default = every earlier run; it then stays out of every cache key.
     llamacpp_kv_cache_type: str = "f16"
@@ -133,7 +133,7 @@ class Stage0Config:
     protected_bits: int = 8
     compressed_bits: int = 4
     # Unprotected, unguarded layers with sensitivity below low_threshold get low_bits instead of compressed_bits
-    # (Mohammad, 2026-10-27, chose "Both": only the least sensitive layers may drop to 3 bits). 0 turns it off.
+    # (2026-10-27, chosen: "Both": only the least sensitive layers may drop to 3 bits). 0 turns it off.
     low_threshold: float = 0.0
     low_bits: int = 3
     # "Original method" for Stage 0 = the uniform allocation a standard method uses without guidance.
@@ -241,7 +241,7 @@ class SearchConfig:
 
     searchers: list[str] = field(default_factory=lambda: ["mobo", "mfbo", "nsga3"])
     budget: int = 100  # full tries per searcher: models built and measured on all the windows (MFBO's rougher ones
-    # count by their share of the windows, so it builds more models; Mohammad 2026-10-20: "its ok to build 438
+    # count by their share of the windows, so it builds more models; 2026-10-20: "its ok to build 438
     # models"); a point over the limit, a failure before building and a searcher's repeat of its own try from the cache cost nothing
     max_tries_per_budget: int = 20  # a searcher stops after budget x this many tries even if too few were built
     # techniques each stage may pick: WxAy rows ("<weights>_with_<acts>") for Stage 1, pruning and KV methods after
@@ -249,12 +249,12 @@ class SearchConfig:
     stage2_methods: list[str] = field(default_factory=lambda: ["unstructured_prune", "structured_prune"])
     stage3_methods: list[str] = field(default_factory=lambda: ["rtn_kv"])
     # the two numbers to make small, and the metric the memory limit is checked against
-    # (Mohammad, 2026-10-19: memory is the model size; 2026-10-25: backends only in Stage 4; 2026-10-29: vLLM
+    # (2026-10-19: memory is the model size; 2026-10-25: backends only in Stage 4; 2026-10-29: vLLM
     # objectives allowed, with eval.vllm_python, so the search can minimise vLLM latency)
     objectives: list[str] = field(default_factory=lambda: ["ppl_val", "predicted_weight_memory_gb"])
     memory_metric: str = "predicted_weight_memory_gb"
     # the metric requirement.target_latency_ms is checked against; "vllm_decode_ms_per_token" needs eval.vllm_python,
-    # and then every try runs vLLM (Mohammad, 2026-10-29: "we need to beat the uncompressed version" on vLLM)
+    # and then every try runs vLLM (2026-10-29: "we need to beat the uncompressed version" on vLLM)
     latency_metric: str = "decode_ms_per_token_mean"
     # the metric requirement.target_ppl is checked against; "vllm_ppl_val" (the vLLM file's validation perplexity)
     # needs eval.vllm_python, and then every try runs vLLM (2026-10-31)
@@ -272,7 +272,7 @@ class SearchConfig:
     # (sensitive layers protected_bits, the rest compressed_bits)
     ranges: dict[str, list[float]] = field(default_factory=dict)  # narrower [low, high] for numeric search settings
     low_threshold_max: float = 0.0  # > 0: the search also picks stage0.low_threshold in [0, this] (0: no 3-bit layers)
-    # MODE "search": KV-cache levels tried in order, each a search of `budget` tries (Mohammad, 2026-11-24: "start
+    # MODE "search": KV-cache levels tried in order, each a search of `budget` tries (2026-11-24: "start
     # with small kv cache compression options, if the accuracy doesnt reach 0.6 then we do no kv step"). Each level
     # is {"name": ..., plus overrides of KV_LEVEL_KEYS}; the next level runs only when no try of this one met the
     # limits. Empty: one search with the run's own settings.

@@ -82,7 +82,7 @@ def test_the_lowest_perplexity_final_model_is_tested_for_accuracy_next_to_the_un
 
 
 def test_the_final_model_is_the_best_on_the_first_objective(cfg, monkeypatch):  # noqa: F811
-    # size first (Mohammad, 2026-10-26: "how much smaller can we get the model, while keeping 11 ppl or lower"):
+    # size first (2026-10-26: "how much smaller can we get the model, while keeping 11 ppl or lower"):
     # the smallest final model under the limit goes to Stage 4, not the one with the lowest perplexity
     built = []
     monkeypatch.setattr(search, "evaluate", lambda ctx, point, **kw: built.append(point) or {"metrics": {}, "dir": "d"})
@@ -153,7 +153,7 @@ def test_the_search_checks_its_after_steps_before_any_try(cfg, monkeypatch):  # 
 
 
 def test_the_final_model_keeps_its_backend_files_in_the_run_folder(cfg, monkeypatch):  # noqa: F811
-    # Mohammad, 2026-11-01: "i mean the model at the end of each run after stage 4"
+    # 2026-11-01: "i mean the model at the end of each run after stage 4"
     from sdf.eval import keep
 
     folders = []

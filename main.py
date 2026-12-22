@@ -15,7 +15,7 @@ MODE = "single"  # "single": one Stage 0 run with the settings in section 2
 #                  "stages": Stages 1-3 with the methods in section 7, on top of a Stage 0 plan
 #                  "search": find the settings (section 2 + a technique per stage) that meet the requirement in
 #                            section 8 with the lowest perplexity and latency; MOBO, MFBO and NSGA-III compared
-#                  "stage_search": the search folded into the stages (Mohammad, 2026-10-25): Stage 1 and Stage 2
+#                  "stage_search": the search folded into the stages (2026-10-25): Stage 1 and Stage 2
 #                            each search their own settings, Stage 3 tries every KV technique, then the best Stage 1 +
 #                            Stage 2 pairs are built as chained models under the limit in section 8; no refinement
 #                  "chain": Stages 0 -> 1 -> 2 -> 3 -> 4 in a row: every row on a side's memory vs perplexity trade-off
@@ -136,20 +136,20 @@ QUAROT_K_BITS = 4  # 2 | 3 | 4 | 8: key bits for QuaRot KV (standard method)
 
 
 # =====================================================================================================
-# 8. Settings search (MODE = "search"; Mohammad, 2026-10-19). Each try builds one chained model 0 -> 1 -> 2 -> 3
+# 8. Settings search (MODE = "search"; 2026-10-19). Each try builds one chained model 0 -> 1 -> 2 -> 3
 #    (Our method) from section 2's parameters and one technique per stage, and measures it. Stage 1 follows the
-#    joint weight x activation plan (Mohammad, 2026-10-20: "the goal is joint planning") when SEARCH_JOINT_PLAN is
+#    joint weight x activation plan (2026-10-20: "the goal is joint planning") when SEARCH_JOINT_PLAN is
 #    True; with False, weights follow the threshold plan (8/4 bits) and activations the separate activation plan
 #    (4 or 8 bits per layer, average stage0.act_avg_bits). Models from joint-plan runs then do not count.
 # =====================================================================================================
 TARGET_MEMORY_GB = None  # no size limit: the search makes the final model as small as it can while its perplexity
-# stays at most TARGET_PPL (Mohammad, 2026-10-26: "lets see how much smaller can we get the model, while keeping 11 ppl
+# stays at most TARGET_PPL (2026-10-26: "lets see how much smaller can we get the model, while keeping 11 ppl
 # or lower"; was 1.0, before that 1.1)
-TARGET_PPL = 11.5  # the final model's validation perplexity must be at most this (Mohammad, 2026-10-26: "then increase
+TARGET_PPL = 11.5  # the final model's validation perplexity must be at most this (2026-10-26: "then increase
 # the threshold to 11.5"; was 11; None: no limit)
-SEARCH_REFINE_ROUNDS = 0  # MODE "search": Stage 0 joint refinement rounds in each try (Mohammad, 2026-10-25: "no
+SEARCH_REFINE_ROUNDS = 0  # MODE "search": Stage 0 joint refinement rounds in each try (2026-10-25: "no
 # refinement for any stage")
-TARGET_LATENCY_MS = 2.5  # the final model's vLLM decode time per token must be at most this (Mohammad, 2026-10-29: "we
+TARGET_LATENCY_MS = 2.5  # the final model's vLLM decode time per token must be at most this (2026-10-29: "we
 # need to beat the uncompressed version"; FP16 is 2.53 ms/token on vLLM); None: no limit
 SEARCH_LATENCY_METRIC = "vllm_decode_ms_per_token"  # what TARGET_LATENCY_MS is checked against: a vLLM metric runs vLLM
 # in every try (needs VLLM_PYTHON); "decode_ms_per_token_mean" = Hugging Face, no backend in the tries
@@ -159,26 +159,26 @@ MIN_ACCURACY = None  # every try's mean accuracy over SEARCH_ACCURACY_TASKS must
 # those tests (paper review, 2026-11-22: accuracy as a search limit; None: accuracy tested on the final model only)
 TARGET_VLLM_PPL = None  # the vLLM file's validation perplexity must also be at most this, ON TOP of TARGET_PPL on the
 # Hugging Face model (runs vLLM in every try, needs VLLM_PYTHON; None: no limit). SEARCH_PPL_METRIC replaces the HF check
-SEARCHERS = ["mobo"]  # each gets the same budget and seed (Mohammad, 2026-10-29: "yes from now on mobo only"; was MOBO
+SEARCHERS = ["mobo"]  # each gets the same budget and seed (2026-10-29: "yes from now on mobo only"; was MOBO
 # and MFBO; "mfbo" and "nsga3" also work)
 SEARCH_BUDGET = 100  # full tries per searcher (MFBO's rough tries count by their share of the windows, so it builds
 # more models); a try over the limit is not built and not counted. Combinations tried in an earlier run are not built
 # again (search_tried.csv in the cache) but count, so 10 more new tries = this raised by 10 with the same SEED
 SEARCH_OBJECTIVES = ["ppl_val", "vllm_decode_ms_per_token", "predicted_weight_memory_gb"]  # made as small as possible
-# together (Mohammad, 2026-10-29: "whats the lowest ppl and latency we can get with the smallest size"). The final
-# model tested in Stage 4 is the best under the limits on the first, ties by the next: Mohammad, 2026-10-29, chose
-# "b": the lowest perplexity under both limits, then the lowest vLLM latency, then the smallest. A vLLM objective or SEARCH_LATENCY_METRIC runs vLLM in
-# every try; llama.cpp and TensorRT-LLM measure only the final model (Mohammad, 2026-10-25: "we test them in stage 4")
+# together (2026-10-29: "whats the lowest ppl and latency we can get with the smallest size"). The final
+# model tested in Stage 4 is the best under the limits on the first, ties by the next (chosen 2026-10-29:
+# "b", the lowest perplexity under both limits, then the lowest vLLM latency, then the smallest). A vLLM objective or SEARCH_LATENCY_METRIC runs vLLM in
+# every try; llama.cpp and TensorRT-LLM measure only the final model (2026-10-25: "we test them in stage 4")
 VLLM_PYTHON = None  # the Python of the vLLM install (Linux/Colab only), e.g. "/content/vllm-venv/bin/python"; needed
 # for the vLLM objective and latency limit above
 # WxAy techniques Stage 1 may pick: every working weight technique with round-to-nearest or SmoothQuant activations
-# (Mohammad, 2026-10-19: "all the ones that work"; QuaRot/SpinQuant left out: vLLM cannot measure rotated models;
+# (2026-10-19: "all the ones that work"; QuaRot/SpinQuant left out: vLLM cannot measure rotated models;
 # RPTQ: its Our method rows are skipped; AQLM, BiLLM, QTIP, ABQ-LLM do not work here)
 SEARCH_STAGE1 = [f"{w}_with_{a}" for w in ("rtn", "gptq", "awq", "omniquant", "squeezellm", "spqr", "efficientqat",
                                            "quip", "quipsharp", "pbllm", "bitsandbytes")
                  for a in ("rtn_act", "smoothquant")]
 # plus the weight-only techniques (16-bit activations; vLLM ran them through the GPTQ export with CUDA graphs, about
-# 2 ms per token, where WxAy rows run in eager mode at 35-42 ms): the WxAy rows stay (Mohammad, 2026-10-29: "Keep them
+# 2 ms per token, where WxAy rows run in eager mode at 35-42 ms): the WxAy rows stay (2026-10-29: "Keep them
 # to prove that they make the model slower"). Only techniques on a uniform per-group grid, which the export keeps
 # (since 2026-12-19, with zero points; it re-rounded before); squeezellm, spqr, quip, quipsharp, pbllm and
 # bitsandbytes store values the export would change
@@ -188,30 +188,30 @@ SEARCH_STAGE3 = ["rtn_kv", "quarot_kv", "kvquant", "h2o", "snapkv", "infinigen"]
 # or as one choice) skips Stage 3: the Stage 2 model is measured as it is, with an uncompressed KV cache (2026-10-31)
 SEARCH_FINALISTS = 3  # MODE "stage_search": chained models built and measured under the limit, best pairs first
 # MODE "search": lm-eval tasks the final model (the best under the limits on SEARCH_OBJECTIVES' first, then the
-# next) is tested on (Mohammad, 2026-10-25: "then that accuracy will be compared with tinyllama accuracy"); [] = none
+# next) is tested on (2026-10-25: "then that accuracy will be compared with tinyllama accuracy"); [] = none
 SEARCH_ACCURACY_TRY_LIMIT = None  # with MIN_ACCURACY: questions per task in each try (None: DOWNSTREAM_LIMIT); the
 # final model is still tested on DOWNSTREAM_LIMIT questions
 SEARCH_ACCURACY_TASKS = ["arc_easy", "piqa", "hellaswag", "winogrande"]  # full sets; picked as quick and standard
 # MODE "search": one chained try each after the search (the best setting with only its Stage 1 technique changed), for
-# those no search method measured (Mohammad, 2026-10-25: "i want to see spqr quip quip# results included"); shown in
+# those no search method measured (2026-10-25: "i want to see spqr quip quip# results included"); shown in
 # the report, not compared, but one may be the final model when it is the best under the limits
 SEARCH_EXTRA_STAGE1 = ["spqr_with_rtn_act", "quip_with_rtn_act", "quipsharp_with_rtn_act"]
 # MODE "search": each layer's bits follow the threshold (sensitive layers PROTECTED_BITS, the rest COMPRESSED_BITS),
 # not the joint weight x activation plan, and the search keeps to high thresholds with light pruning, where fewer
-# layers get 8 bits (Mohammad, 2026-10-27, chose "Both": the focused 4/8 search, and a 3-bit option alongside; the joint
+# layers get 8 bits (2026-10-27, chosen: "Both": the focused 4/8 search, and a 3-bit option alongside; the joint
 # plan kept every try above standard 4-bit size)
 SEARCH_JOINT_PLAN = False
 SEARCH_RANGES = {"sensitive_threshold": [0.8, 0.9], "prune_ratio_aggressive": [0.0, 0.3]}
 # Part 2 of "Both": > 0 lets the search also pick a low threshold in [0, this]; unprotected layers below it get
 # 3 bits. Off (0): vLLM 0.31 has no 3-bit GPTQ kernel and the WxAy export no 3-bit packing, so every try now runs
-# vLLM and a 3-bit model would fail the latency limit (2026-10-29; was 0.8, Mohammad 2026-10-27)
+# vLLM and a 3-bit model would fail the latency limit (2026-10-29; was 0.8, 2026-10-27)
 SEARCH_LOW_THRESHOLD_MAX = 0
 if SEARCH_LOW_THRESHOLD_MAX:  # bitsandbytes stores only 4 or 8 bits
     SEARCH_STAGE1 = [m for m in SEARCH_STAGE1 if not m.startswith("bitsandbytes")]
 # KV-cache levels, searched in order with SEARCH_BUDGET tries each; the next level runs only when no try of the one
-# before met the limits (Mohammad, 2026-11-24: "start with small kv cache compression options, if the accuracy doesnt
+# before met the limits (2026-11-24: "start with small kv cache compression options, if the accuracy doesnt
 # reach 0.6 then we do no kv step"). Each level may set "stage0.kv_avg_bits", "stage0.kv_attention_coverage" and
-# "search.stage3_methods". [] = one search with the settings above. SEARCH_KV_LEVELS_LIGHT_FIRST is the order he chose
+# "search.stage3_methods". [] = one search with the settings above. SEARCH_KV_LEVELS_LIGHT_FIRST is the chosen order
 # (2026-11-25): light (8-bit, 99% of attention kept), medium (4 bits on average, 98%), the plan as before (4 bits,
 # KV_ATTENTION_COVERAGE), then no KV step.
 SEARCH_KV_LEVELS_LIGHT_FIRST = [

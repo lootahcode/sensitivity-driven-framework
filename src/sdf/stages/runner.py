@@ -152,7 +152,7 @@ class Stage0Plans:
 
 def sweep(m: Method, plans: Stage0Plans) -> list[tuple[Method, Stage0Plans, float | None]]:
     """The row groups of one method: (method, plans, level). A Stage 2 method runs once per pruning level Stage 0
-    saved (Mohammad, 2026-10-13), named <method>_<level>, e.g. low_rank_030; any other method, or a Stage 0 folder
+    saved (2026-10-13), named <method>_<level>, e.g. low_rank_030; any other method, or a Stage 0 folder
     without level plans, once (level None: the standard row prunes prune_ratio_aggressive)."""
     if kind_of(m) != "prune" or not plans.levels:
         return [(m, plans, None)]
@@ -403,7 +403,7 @@ def run_stage(
 
     # A WxAy row's Stage 1 model goes to every backend: vLLM runs its activation bits too (ACTIVATIONS); llama.cpp
     # and TensorRT-LLM have no kernels for them on this hardware, so they run its weights at the plan's bits with
-    # 16-bit activations, and the row says so (Mohammad's choice, 2026-10-11).
+    # 16-bit activations, and the row says so (decided 2026-10-11).
     def lc_on(method: Method) -> bool:
         return use_llamacpp and kind_of(method) in ("weights", "joint", "prune")
 
@@ -429,7 +429,7 @@ def run_stage(
         if lc_on(method):
             if rotated:
                 info["llamacpp_error"] = _ROTATED
-            else:  # a row keeps its HF numbers if llama.cpp fails, as with vLLM (Mohammad, 2026-10-13)
+            else:  # a row keeps its HF numbers if llama.cpp fails, as with vLLM (2026-10-13)
                 try:
                     metrics.update(llamacpp.measure(model, handle.tokenizer, weights, val, held, cfg.eval,
                                                     s0.baseline_bits))
@@ -723,7 +723,7 @@ def _capped(m: Method, plan: Any, caps: Callable[[float], tuple[float, ...]],
     """`plan` capped at the method's most per layer (`caps(Method.max_ratio)`: 75%, or the layer's feed-forward
     share when lower), and the row's note when it was ("" if not). A same-size plan is rebuilt with the caps, so
     what a capped layer cannot take moves to the other unguarded layers and the total still matches the standard
-    row while they can hold it (Mohammad, 2026-10-13)."""
+    row while they can hold it (2026-10-13)."""
     if isinstance(plan, JointPlan) and m.act_plan:  # Stage 2 after a WxAy method: cap the weight half
         weights, note = _capped(m, plan.weights, caps, layer_numel)
         return replace(plan, weights=weights), note
@@ -747,7 +747,7 @@ def _capped(m: Method, plan: Any, caps: Callable[[float], tuple[float, ...]],
 
 def _label_level(row, m: Method, level: float | None, plan: CompressionPlan | None, layer_numel: list[int]) -> None:
     """A pruning level's row label: the technique, the row's kind, the level and the share of the decoder layers'
-    weights the row really removes (Mohammad, 2026-10-13), which differs when structured pruning is capped or the
+    weights the row really removes (2026-10-13), which differs when structured pruning is capped or the
     same-size plan runs out of layers. Without a plan (it failed to load) the share is left out."""
     if level is None:
         return
@@ -798,7 +798,7 @@ def run_stages(ctx: RunContext, candidate: dict[str, Any], stage0_dir: str | Pat
 
 def trade_off_rows(rows: list[dict[str, Any]], memory: str = "predicted_weight_memory_gb") -> list[dict[str, Any]]:
     """The finished rows on the best trade-off line between memory and validation perplexity: no other row is
-    both as small and as accurate and better in one (Mohammad, 2026-10-19: "the highest memory reduction and lowest
+    both as small and as accurate and better in one (2026-10-19: "the highest memory reduction and lowest
     perplexity"). Held-out perplexity is never used to choose."""
     ok = [r for r in rows if r["status"] == "ok" and all(
         isinstance(r["metrics"].get(k), (int, float)) and math.isfinite(r["metrics"][k]) for k in ("ppl_val", memory))]
@@ -808,7 +808,7 @@ def trade_off_rows(rows: list[dict[str, Any]], memory: str = "predicted_weight_m
 
 
 def run_chain(ctx: RunContext, candidate: dict[str, Any], stage0_dir: str | Path, **kwargs: Any) -> dict[str, Path]:
-    """The sequential path 0 -> 1 -> 2 -> 3 -> 4 (Mohammad, 2026-10-19), Standard and Our method each on their own:
+    """The sequential path 0 -> 1 -> 2 -> 3 -> 4 (2026-10-19), Standard and Our method each on their own:
     Stage 1 runs cfg.stages.stage1_methods; every WxAy row of a side on its memory vs perplexity trade-off line
     (trade_off_rows) is pruned by every cfg.stages.stage2_methods method at every share, in
     stage_2_<side>_after_<row>/; every Stage 2 row of the side on the trade-off line (all shares and Stage 1 rows
