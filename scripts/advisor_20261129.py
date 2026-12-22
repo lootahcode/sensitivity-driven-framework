@@ -1,4 +1,4 @@
-"""Experiments from the advisor feedback of 29 Nov 2026 ("run these first": items 26-28; item 29 is a note
+"""Experiments from the advisor feedback of 29 Nov 2026 (items 26-28; item 29 is a note
 written from saved results). Each writes CSV files and summary.md into <OUTPUT_ROOT>/<run id>/review/ and prints
 that folder.
 

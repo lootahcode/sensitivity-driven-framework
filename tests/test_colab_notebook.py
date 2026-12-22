@@ -22,8 +22,8 @@ def _code(text):
 
 
 def test_the_notebook_makes_the_vllm_venv_installs_the_extras_and_matches_the_readme():
-    # the README's "On Google Colab" steps must be what the notebook does (2026-10-29: "the code must be
-    # reproduceable by the next user")
+    # the README's "On Google Colab" steps must be what the notebook does, so the next user can
+    # reproduce the results
     cells = ["".join(c["source"]) for c in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]]
     readme = (NOTEBOOK.parent.parent / "README.md").read_text(encoding="utf-8")
     install = next(c for c in cells if "pip install -q -e" in c)

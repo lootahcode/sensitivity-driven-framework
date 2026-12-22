@@ -1,4 +1,4 @@
-"""Where the Colab notebook and scripts keep results, and the one archive the host PC collects them from."""
+"""Where the Colab notebook and scripts keep results, and the one archive my PC collects them from."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import tarfile
 
 LOCAL_ROOT = "D:/Thesis/thesis_compression"  # a local runtime on the PC: what main.py writes when run from D:\Thesis
 COLAB_ROOT = "/content/thesis_compression"  # Colab's own disk, deleted when the session ends
-ARCHIVE = "/content/thesis_results.tgz"  # fixed name, so the host PC session always knows what to copy to D:\Thesis
+ARCHIVE = "/content/thesis_results.tgz"  # fixed name, so there is always one file to copy to D:\Thesis
 
 
 def results_root(local: str = LOCAL_ROOT, colab: str = COLAB_ROOT) -> str:

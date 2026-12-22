@@ -1,6 +1,6 @@
 """More Stage 1 weight quantization methods: OmniQuant (LWC), SqueezeLLM, SpQR and EfficientQAT (Block-AP).
 Same contract as `gptq_` in weights.py: simulated quantization in place, per-layer bits from the plan, nothing
-removed (`require_bits_only`). Each method is a plain-torch port of the core of the user's fork of the original repo
+removed (`require_bits_only`). Each method is a plain-torch port of the core of my fork of the original repo
 (file paths and commits in the comment above each method); every simplification is listed in its docstring.
 
 The two trained methods (OmniQuant, EfficientQAT) minimise a Linear's output error on the calibration inputs

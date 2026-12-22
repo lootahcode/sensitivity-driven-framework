@@ -1,4 +1,4 @@
-"""Experiments for the paper review of 22 Nov 2026 (chosen option: "Paper fixes and new Colab runs"; spec:
+"""Experiments for the paper review of 22 Nov 2026 (spec:
 /mnt/project-files/thesis/review-20261122/experiment-spec.md). scripts/review_20261122.py runs them.
 
 Run 1, `layer_damage` / `spearman_table`: does the layer-skipping score predict compression damage? For each decoder

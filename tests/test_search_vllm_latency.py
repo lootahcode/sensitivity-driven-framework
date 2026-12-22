@@ -1,5 +1,5 @@
-"""The search's vLLM latency limit and weight-only Stage 1 techniques (2026-10-29: hard limits val
-perplexity <= 11.5 and vLLM decode < 2.5 ms per token, "we need to beat the uncompressed version")."""
+"""The search's vLLM latency limit and weight-only Stage 1 techniques: hard limits of
+validation perplexity <= 11.5 and vLLM decode < 2.5 ms per token, to beat the uncompressed model."""
 
 import copy
 from pathlib import Path
@@ -213,7 +213,7 @@ def test_main_py_builds_a_valid_search_config(monkeypatch, tmp_path):
 
     c = main.build_config()
     assert c.search.searchers == ["mobo"] and c.requirement.target_latency_ms == 2.5 and c.requirement.target_ppl == 11.5
-    # the final model: lowest perplexity under both limits, then vLLM latency, then size (2026-10-29: "b")
+    # the final model: lowest perplexity under both limits, then vLLM latency, then size
     assert c.search.objectives == ["ppl_val", VLLM, "predicted_weight_memory_gb"] and c.search.latency_metric == VLLM
     assert c.search.low_threshold_max == 0 and c.requirement.target_memory_gb is None and not c.search.joint_plan
     space = technique_space(c)

@@ -1,4 +1,4 @@
-"""Accuracy as a search goal (2026-11-30, Mistral-7B: "make it accuracy as a goal instead of perplexity"):
+"""Accuracy as a search goal instead of perplexity (used for Mistral-7B):
 the searchers minimise every objective, so downstream_acc_mean goes in negated."""
 
 import sys

@@ -1,4 +1,4 @@
-"""Accuracy as a search limit (paper review, 2026-11-22: "add both"): requirement.min_accuracy."""
+"""Accuracy as a search limit (added for the paper review of 22 Nov 2026): requirement.min_accuracy."""
 
 import sys
 

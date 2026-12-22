@@ -1,11 +1,10 @@
-"""Search for the framework settings that meet the deployment requirement (2026-10-19: "make the framework
-dynamic and find the best settings that satisfy perplexity, memory, and latency"; for now memory below 1 GB, then the
-lowest perplexity and latency).
+"""Search for the framework settings that meet the deployment requirement, so the framework finds
+its own best settings for perplexity, memory and latency.
 
 A point is one set of settings: the SEARCH_SPACE hyperparameters plus a technique for each stage (technique_space).
 evaluate() builds the chained model 0 -> 1 -> 2 -> 3 for it (the Stage 0 plan, the Stage 1 weight or WxAy method, the
 Stage 2 pruning method at the plan's prune_ratio_aggressive, the Stage 3 KV method; Our method rows only) and measures
-it (Stage 4; vLLM too only when the search optimises or limits vLLM speed, 2026-10-29). The searchers
+it (Stage 4; vLLM too only when the search optimises or limits vLLM speed). The searchers
 (MOBO: Optuna's Gaussian-process sampler; MFBO: successive halving over the number of evaluation windows;
 NSGA-III: pymoo) minimise cfg.search.objectives under the requirement, each with the same budget, and are compared.
 Held-out perplexity is measured, never optimised.
@@ -40,7 +39,7 @@ log = get_logger(__name__)
 VERSION = 2  # 2: sizes count each method's stored extras (codebooks, outliers, scales). Bump when a change to the chain or the measurement changes a point's numbers (the cache key)
 FAILED = 1e9  # objective and constraint value of a point that could not be built or measured
 # objectives where higher is better: the searchers minimise every objective, so these go in with their sign flipped
-# (2026-11-30, Mistral-7B: "make it accuracy as a goal instead of perplexity")
+# (the Mistral-7B search uses accuracy as a goal instead of perplexity)
 MAXIMISED = frozenset({"downstream_acc_mean"})
 
 
@@ -87,8 +86,8 @@ def technique_space(cfg: FrameworkConfig) -> SearchSpace:
 
 def built_point(point: dict[str, Any]) -> dict[str, Any]:
     """The point as it is built: NO_PRUNE (no pruning) is unstructured pruning with a share of 0, which prunes
-    nothing, so it shares that point's model, cache and search_tried.csv row (2026-12-15: "no kv cache no
-    pruning can be one of the settings"). Every key is made from this, never from the NO_PRUNE name."""
+    nothing, so it shares that point's model, cache and search_tried.csv row (no pruning is
+    one of the settings, like no KV cache). Every key is made from this, never from the NO_PRUNE name."""
     if point.get("stage2_method") == NO_PRUNE:
         return {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
     return point
@@ -159,8 +158,8 @@ def cached_point(ctx: RunContext, kind: str, key: dict[str, Any], tdir: Path, bu
 
 
 def within_limits(check: RequirementCheck) -> bool:
-    """A try counts as within the limits when it meets them all, or when the run sets none (2026-12-15:
-    "no need to run with limits"): then every try is a candidate for the final model."""
+    """A try counts as within the limits when it meets them all, or when the run sets none: then every
+    try is a candidate for the final model."""
     return check.met is True or not check.targets_set
 
 
@@ -311,7 +310,7 @@ class Recorder:
         repeat = r["cached"] and any(t["point"] == point and t["windows"] == windows and t["built"]
                                      for t in self.trials)  # a failed build is not cached, so its repeat rebuilds
         # the same model as an earlier try of this searcher (a setting its techniques do not read): nothing new, so it
-        # uses up no budget (Colab, 2026-10-27: MOBO #16 was #14's model; rule: no repeated combinations)
+        # uses up no budget (Colab, 2026-10-27: MOBO #16 was #14's model; no combination is repeated)
         model = self.tried.same_model(self.tried.combination(self.ctx, point, windows)) if self.tried else None
         repeat = repeat or bool(earlier and any(t.get("model") == model and t["built"] for t in self.trials))
         # the same plan as a model this searcher built (another threshold between the same two layer ranks)
@@ -342,10 +341,9 @@ class Recorder:
 
 class TriedLog:
     """Every combination the search has tried, in a CSV kept with the cache, so it outlives a run
-    (2026-10-26: "adding tries to our runtime must not retry combinations we already tried", "maybe we should make a
-    csv of all the combinations"). A combination is the point (numbers to 6 decimals) on a number of windows, under
-    the same settings and technique versions as the point's cache key, so MFBO can still measure a point on more
-    windows and a changed setting or technique makes it new. Proposed again in a later run, it is not built: its
+    and adding tries never repeats a combination. A combination is the point (numbers to 6
+    decimals) on a number of windows, under the same settings and technique versions as the
+    point's cache key, so MFBO can still measure a point on more windows and a changed setting or technique makes it new. Proposed again in a later run, it is not built: its
     earlier result comes back, the requirement checked again, and it counts as that run's try (so 10 more tries =
     the budget raised by 10 with the same seed). A try that failed is logged but built again (a failure may pass, as
     in the cache), and a point not built (over a size limit) is not logged. Within one run the cache builds a point
@@ -620,10 +618,10 @@ SEARCHERS = {"mobo": run_mobo, "mfbo": run_mfbo, "nsga3": run_nsga3}
 def run_search(ctx: RunContext, model_factory: Callable | None = None, tokenizer=None,
                text_loader: Callable | None = None) -> dict[str, Path]:
     """Every searcher in cfg.search.searchers with the same budget and seed, then the report. Tries run no backend
-    (2026-10-25: "we do not test backends in stages 1 and 2. we test them in stage 4"): the backends set in
+    (backends are tested in Stage 4, not in Stages 1 and 2): the backends set in
     cfg.eval measure only the final model (final_model). The one exception: vLLM runs in each try when the search
-    optimises or limits vLLM speed (tries_need_vllm; 2026-10-29: "whats the lowest ppl and latency we can
-    get with the smallest size", under 2.5 ms per token on vLLM); llama.cpp and TensorRT-LLM stay final-model only."""
+    optimises or limits vLLM speed (tries_need_vllm; e.g. the lowest perplexity and latency at the smallest
+    size, under 2.5 ms per token on vLLM); llama.cpp and TensorRT-LLM stay final-model only."""
     from sdf.data import eval_windows
     from sdf.stage0.run import setup
 
@@ -686,8 +684,8 @@ def run_search(ctx: RunContext, model_factory: Callable | None = None, tokenizer
             mine += rec.trials
             trials += rec.trials
             atomic_write_text(ctx.run_dir / "search" / "trials.json", json.dumps(trials, indent=2, default=str))
-        # earlier runs' tries not proposed again in this one still count for the pick (2026-10-26: "we add
-        # 10 more tries of DIFFERENT combinations"; the 30 already made are not thrown away)
+        # earlier runs' tries not proposed again in this one still count for the pick (10 more tries
+        # are 10 different combinations; the 30 already made are not thrown away)
         earlier = tried.known(tries, full, s.objectives, exclude=trials)
         if level:
             for t in earlier:
@@ -738,11 +736,11 @@ def tries_need_vllm(cfg: FrameworkConfig) -> bool:
 
 def final_model(ctx: RunContext, trials: list[dict[str, Any]], tasks: list[str], **kw: Any) -> dict[str, Any] | None:
     """Stage 4 for the final model under the limits that is best on the first objective, ties by the next
-    (2026-10-29, "b": the lowest perplexity under both limits, then the lowest vLLM latency, then the smallest, so
-    main.py puts ppl_val first; 2026-10-26 it was the size first): built
-    again with the backends in ctx.cfg.eval and tested for accuracy on `tasks` (eval.downstream_tasks, lm-eval;
-    2026-10-25: "then that accuracy will be compared with tinyllama accuracy"): "fp16" holds the uncompressed model's accuracy, measured in the same run
-    under the same conditions. None when there is nothing to test (no task, no backend) or no try met the limit."""
+    (the lowest perplexity under both limits, then the lowest vLLM latency, then the smallest, so main.py puts
+    ppl_val first; before 2026-10-29 it was the size first): built
+    again with the backends in ctx.cfg.eval and tested for accuracy on `tasks` (eval.downstream_tasks, lm-eval)
+    to compare with the uncompressed model: "fp16" holds that model's accuracy, measured in the same run under the
+    same conditions. None when there is nothing to test (no task, no backend) or no try met the limit."""
     best = min((t for t in trials if t["full"] and t["met"]), key=lambda t: t["values"], default=None)
     if best is None or not tasks and all(getattr(ctx.cfg.eval, k.split(".")[1]) is None for k in NO_BACKENDS):
         return None
@@ -770,7 +768,7 @@ def final_model(ctx: RunContext, trials: list[dict[str, Any]], tasks: list[str],
 def extra_tries(ctx: RunContext, trials: list[dict[str, Any]], methods: list[str], full_windows: int,
                 best_from: list[dict[str, Any]] | None = None, **kw: Any) -> list[dict[str, Any]]:
     """One chained try for each of `methods` (Stage 1 techniques) whose weight technique no searcher measured on all
-    the windows (2026-10-25: "i want to see spqr quip quip# results included"): the search's best try
+    the windows, so SpQR, QuIP and QuIP# always have results: the search's best try
     under the limit (lowest first objective; among `best_from` when given, which adds the earlier runs' searcher
     tries) with only its Stage 1 technique swapped, or the run's own settings if
     no try met the limit. Kept apart from the searchers' trials, so they change no comparison or trade-off line, but

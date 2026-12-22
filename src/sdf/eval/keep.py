@@ -1,5 +1,5 @@
-"""Keeping the final model's backend files (2026-11-01: "save every model produced by each test", "i mean
-the model at the end of each run after stage 4"). Each backend exports into a temporary folder that is deleted after
+"""Keeping the final model's backend files: every run saves the model it ends with after
+Stage 4. Each backend exports into a temporary folder that is deleted after
 measuring; inside keep_models(folder) the exports of compressed models are moved to <folder>/<backend>/ instead."""
 
 from __future__ import annotations

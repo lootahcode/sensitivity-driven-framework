@@ -1,5 +1,5 @@
 """Stage 2 share sweep: Stage 0 saves one pruning plan per level, Stage 2 runs every method at each level (capped
-for structured pruning) and sends every row to the backends (2026-10-13)."""
+for structured pruning) and sends every row to the backends."""
 
 import copy
 import json
@@ -154,8 +154,8 @@ def test_stage2_runs_every_level_on_every_backend(stage0_dir, tiny_llama, tokeni
     labels = [r["info"]["label"] for k, r in rows.items() if k != "baseline/fp16"]
     assert len(set(labels)) == len(labels)  # every row can be told apart in the plain report
     assert rows["low_rank_030/framework"]["info"]["compare_to"] == "low_rank_030"
-    # every row records the share of the decoder layers' weights removed, next to the whole-model sparsity
-    # (2026-10-18): it matches the label, and the old column, which also counts weights never pruned, is lower
+    # every row records the share of the decoder layers' weights removed, next to the whole-model sparsity:
+    # it matches the label, and the old column, which also counts weights never pruned, is lower
     assert rows["baseline/fp16"]["metrics"]["decoder_weights_removed"] == 0.0
     assert std["metrics"]["decoder_weights_removed"] == pytest.approx(0.9)
     assert capped["metrics"]["decoder_weights_removed"] == pytest.approx(0.6)
@@ -227,7 +227,7 @@ def test_a_level_missing_its_same_size_plan_fails_only_that_row(stage0_dir, tiny
 def test_structured_cap_drops_to_the_feed_forward_share_when_that_is_lower(stage0_dir, tiny_llama, tokenizer,
                                                                            small_cfg):
     """The toy model's feed-forward share (67%) is below 75%, as on models without grouped-query attention: the
-    rows run at that share instead of failing (2026-10-13)."""
+    rows run at that share instead of failing."""
     out = run_stage(start_run(small_cfg), 2, ["structured_prune"], SEARCH_SPACE.make({"calib_samples": 16}),
                     stage0_dir, model_factory=lambda: copy.deepcopy(tiny_llama), tokenizer=tokenizer,
                     text_loader=fake_texts)

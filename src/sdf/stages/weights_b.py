@@ -2,7 +2,7 @@
 quantized model would store). Same contract as `gptq_` in weights.py: the per-layer bit width of the plan is used,
 layers at or above `baseline_bits` are skipped, nothing is removed.
 
-Each method ports the core algorithm of the user's fork (github.com/hamuutpls/<name>, commit and files in the
+Each method ports the core algorithm of my fork (github.com/hamuutpls/<name>, commit and files in the
 comment above it) to plain torch; the docstrings state what is simplified.
 """
 
