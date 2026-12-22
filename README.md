@@ -1,7 +1,41 @@
 # Sensitivity-Driven Adaptive LLM Compression
 
-Research code for an MSc thesis. A sensitivity-driven adaptive precision allocation framework for LLM
-compression, applied to TinyLlama-1.1B-Chat.
+Research code for the MSc thesis *Optimizing Large Language Models for Low-Latency Inference under Resource
+Constraints* (MSc Artificial Intelligence, Abu Dhabi University, 2026), by Mohammad Lootah.
+
+Uniform 4-bit quantization treats every layer of an LLM the same, but some layers are far more fragile than
+others. This framework measures each layer's sensitivity first (Stage 0), then compresses weights, activations and
+the KV cache where it does the least damage. A multi-objective search then tunes the whole pipeline against a
+deployment requirement (accuracy, memory, latency). Every candidate is measured on real inference engines (vLLM,
+llama.cpp, TensorRT-LLM), not only in simulation. It is applied to TinyLlama-1.1B-Chat.
+
+![Framework pipeline](docs/figures/fig1_pipeline.png)
+
+### Key results (TinyLlama-1.1B-Chat, A100)
+
+| | FP16 baseline | Framework |
+|---|---|---|
+| Weight memory | 2.20 GB | 0.91 GB at validation perplexity 11.23 (about 59% smaller) |
+| vLLM decode latency | 2.53 ms/token | 1.98 ms/token (weight-only GPTQ export) |
+
+The size and latency figures come from different search runs (October 2026); each run's full trials, Pareto front
+and final model are in its `search/search_results.xlsx`.
+
+- Layer-removal sensitivity finds fragile layers that gradient-based scores miss: skipping layer 0 raises
+  perplexity from 14 to about 1,190, yet gradient × weight ranked it the least sensitive.
+- Weight-only plans run about 20× faster on vLLM than weight + activation (WxAy) plans (about 2 vs 35-42
+  ms/token), so the search prefers them under a latency limit.
+- Three searchers (MOBO, multi-fidelity successive halving, NSGA-III) are compared on efficiency and share of the
+  Pareto front.
+
+### Highlights
+
+- 5-stage pipeline: sensitivity profiling, quantization, pruning, KV-cache compression, multi-backend evaluation.
+- About 20 quantization, pruning and KV-cache methods (GPTQ, AWQ, SmoothQuant, QuaRot, SpinQuant, Wanda, H2O,
+  SnapKV and others) under one interface, each compared as FP16 vs the method alone vs the method with the
+  sensitivity plan.
+- Validation and held-out halves of the test split: the search optimizes on one and reports both.
+- Tested package (`src/sdf`), CLI, Colab notebook, IEEE-style requirements and design specs (`docs/specs`).
 
 | Stage | What it does | Status |
 |---|---|---|
@@ -25,7 +59,7 @@ Every stage compares, under identical conditions, three variants of each method:
 - From a fresh clone:
 
   ```bash
-  git clone https://github.com/hamuutpls/sensitivity-driven-framework
+  git clone https://github.com/lootahcode/sensitivity-driven-framework
   cd sensitivity-driven-framework
   python -m venv .venv
   source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -123,7 +157,7 @@ and run its cells top to bottom. `main.py` holds these settings except `MODE`, `
 | `MODE` | `"search"` |
 | `SEARCHERS` | `["mobo"]` |
 | Limits | `TARGET_PPL = 11.5` (validation half), `TARGET_LATENCY_MS = 2.5` on `SEARCH_LATENCY_METRIC = "vllm_decode_ms_per_token"`, `TARGET_MEMORY_GB = None` |
-| `SEARCH_OBJECTIVES` | `["ppl_val", "vllm_decode_ms_per_token", "predicted_weight_memory_gb"]`: all three made small together; the final model tested in Stage 4 is the lowest perplexity under both limits, ties by the lowest vLLM latency, then the smallest (Mohammad's choice "b", 2026-10-29) |
+| `SEARCH_OBJECTIVES` | `["ppl_val", "vllm_decode_ms_per_token", "predicted_weight_memory_gb"]`: all three made small together; the final model tested in Stage 4 is the lowest perplexity under both limits, ties by the lowest vLLM latency, then the smallest |
 | `SEARCH_STAGE1` | every WxAy row (`<weights>_with_rtn_act` and `<weights>_with_smoothquant` for rtn, gptq, awq, omniquant, squeezellm, spqr, efficientqat, quip, quipsharp, pbllm, bitsandbytes; kept to show they make the model slower on vLLM) plus the weight-only techniques `rtn`, `gptq`, `awq`, `omniquant`, `efficientqat` |
 | `SEARCH_STAGE2`, `SEARCH_STAGE3` | `unstructured_prune`, `structured_prune`; every KV technique |
 | `SEARCH_EXTRA_STAGE1` | `spqr_with_rtn_act`, `quip_with_rtn_act`, `quipsharp_with_rtn_act` |
@@ -161,7 +195,7 @@ Three more options for a search run (none is used in the table above):
 
 ### On Google Colab
 
-[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hamuutpls/sensitivity-driven-framework/blob/main/notebooks/colab_run.ipynb)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lootahcode/sensitivity-driven-framework/blob/main/notebooks/colab_run.ipynb)
 
 `notebooks/colab_run.ipynb`, cell by cell:
 
@@ -184,9 +218,8 @@ Three more options for a search run (none is used in the table above):
 
 5. Runs `main.main()`, then packs the results into `/content/thesis_results.tgz` (also when the run fails).
 
-Results and caches go to `/content/thesis_compression/` (no Google Drive, so nothing to sign in to); the host PC
-session copies the archive to `D:\Thesis`, and on a local runtime on the PC the results are written to
-`D:\Thesis\thesis_compression\` directly. Outputs of the search are in `<OUTPUT_ROOT>/<RUN_ID>/search/`:
+Results and caches go to `/content/thesis_compression/` (no Google Drive, so nothing to sign in to); on a local runtime they go to `thesis_compression/` under
+`OUTPUT_ROOT`. Outputs of the search are in `<OUTPUT_ROOT>/<RUN_ID>/search/`:
 `points/<hash>/` (each try's Stage 0 and Stage 3 reports), `trials.json`, `search_report.md`, `search_results.xlsx`
 (Trials, Pareto, Searcher comparison, Best configs) and the plots; every try is also logged in
 `<CACHE_DIR>/search_tried.csv`. The final model's Stage 4 files are kept in `search/final_model/<backend>/`: the
@@ -203,9 +236,9 @@ or a later run it counts as a try, like a replayed earlier try.
 
 ## Reproduce the 2026-10-31 run queue
 
-Mohammad asked for every untried combination ("do them all", 2026-10-31). Each run starts from the
+Every untried combination of the main settings was run on 2026-10-31. Each run starts from the
 2026-10-29 settings above and changes only what its row says. Every run has a fresh full test suite on the VM
-first, and copies its results to `D:\Thesis\results\colab\<RUN_ID>\` at the end.
+first, and its results are archived under its `RUN_ID`.
 
 | RUN_ID | Commit | Change from the 2026-10-29 settings |
 |---|---|---|
@@ -351,5 +384,4 @@ gradients). On a GPU, `--set stage0.profile_dtype=bfloat16` halves that.
 
 ## Changes
 
-Every change, with the reason and Mohammad's words where he asked for it, is in [CHANGELOG.md](CHANGELOG.md),
-newest first.
+Every change, with its reason, is in [CHANGELOG.md](CHANGELOG.md), newest first.

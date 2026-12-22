@@ -1,7 +1,7 @@
 """Stage 1 with weights and activations quantized together (W<bits>A<bits> per layer from Stage 0), on Colab
 with no Google Drive. Same output lines as colab_stage1.py (RESULTS-BEGIN ... RESULTS-END, PLAN-BEGIN ... PLAN-END).
 
-    !git clone -q https://github.com/hamuutpls/sensitivity-driven-framework /content/sdf
+    !git clone -q https://github.com/lootahcode/sensitivity-driven-framework /content/sdf
     !pip install -q -e "/content/sdf[dev]" bitsandbytes
     %run /content/sdf/scripts/colab_stage1_joint.py
 

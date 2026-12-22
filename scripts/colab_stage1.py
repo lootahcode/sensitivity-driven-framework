@@ -2,7 +2,7 @@
 
 In a Colab cell (GPU runtime, A100 for comparable rows):
 
-    !git clone -q https://github.com/hamuutpls/sensitivity-driven-framework /content/sdf
+    !git clone -q https://github.com/lootahcode/sensitivity-driven-framework /content/sdf
     !pip install -q -e "/content/sdf[dev]" bitsandbytes
     %run /content/sdf/scripts/colab_stage1.py                # every method
     %run /content/sdf/scripts/colab_stage1.py rtn gptq awq   # only these Stage 1 methods
