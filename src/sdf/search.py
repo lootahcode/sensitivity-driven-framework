@@ -87,7 +87,7 @@ def technique_space(cfg: FrameworkConfig) -> SearchSpace:
 def built_point(point: dict[str, Any]) -> dict[str, Any]:
     """The point as it is built: NO_PRUNE (no pruning) is unstructured pruning with a share of 0, which prunes
     nothing, so it shares that point's model, cache and search_tried.csv row (no pruning is
-    one of the settings, like no KV cache). Every key is made from this, never from the NO_PRUNE name."""
+    one of the settings, like no KV step). Every key is made from this, never from the NO_PRUNE name."""
     if point.get("stage2_method") == NO_PRUNE:
         return {**point, "stage2_method": "unstructured_prune", "prune_ratio_aggressive": 0.0}
     return point
@@ -341,14 +341,14 @@ class Recorder:
 
 class TriedLog:
     """Every combination the search has tried, in a CSV kept with the cache, so it outlives a run
-    and adding tries never repeats a combination. A combination is the point (numbers to 6
-    decimals) on a number of windows, under the same settings and technique versions as the
-    point's cache key, so MFBO can still measure a point on more windows and a changed setting or technique makes it new. Proposed again in a later run, it is not built: its
-    earlier result comes back, the requirement checked again, and it counts as that run's try (so 10 more tries =
-    the budget raised by 10 with the same seed). A try that failed is logged but built again (a failure may pass, as
-    in the cache), and a point not built (over a size limit) is not logged. Within one run the cache builds a point
-    once. Two points that differ only in a setting their techniques never read (`UNREAD`) are the same model: the
-    second is not built either, in this run or a later one."""
+    and adding tries never repeats a combination. A combination is the point (numbers to 6 decimals) on a number of
+    windows, under the same settings and technique versions as the point's cache key, so MFBO can still measure a
+    point on more windows and a changed setting or technique makes it new. Proposed again in a later run, it is not
+    built: its earlier result comes back, the requirement checked again, and it counts as that run's try (so 10 more
+    tries = the budget raised by 10 with the same seed). A try that failed is logged but built again (a failure may
+    pass, as in the cache), and a point not built (over a size limit) is not logged. Within one run the cache builds
+    a point once. Two points that differ only in a setting their techniques never read (`UNREAD`) are the same model:
+    the second is not built either, in this run or a later one."""
 
     METRICS = ("ppl_val", "ppl_heldout", "predicted_weight_memory_gb")
     # a setting -> the technique that reads it; any other technique ignores it (SmoothQuant's strength). The group size
@@ -768,7 +768,7 @@ def final_model(ctx: RunContext, trials: list[dict[str, Any]], tasks: list[str],
 def extra_tries(ctx: RunContext, trials: list[dict[str, Any]], methods: list[str], full_windows: int,
                 best_from: list[dict[str, Any]] | None = None, **kw: Any) -> list[dict[str, Any]]:
     """One chained try for each of `methods` (Stage 1 techniques) whose weight technique no searcher measured on all
-    the windows, so SpQR, QuIP and QuIP# always have results: the search's best try
+    the windows (main.py: SpQR, QuIP and QuIP#, so the report covers them too): the search's best try
     under the limit (lowest first objective; among `best_from` when given, which adds the earlier runs' searcher
     tries) with only its Stage 1 technique swapped, or the run's own settings if
     no try met the limit. Kept apart from the searchers' trials, so they change no comparison or trade-off line, but

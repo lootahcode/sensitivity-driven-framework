@@ -143,7 +143,7 @@ QUAROT_K_BITS = 4  # 2 | 3 | 4 | 8: key bits for QuaRot KV (standard method)
 #    (4 or 8 bits per layer, average stage0.act_avg_bits). Models from joint-plan runs then do not count.
 # =====================================================================================================
 TARGET_MEMORY_GB = None  # no size limit: the search makes the final model as small as it can while its perplexity
-# stays at most TARGET_PPL (was 1.0 GB, before that 1.1)
+# stays at most TARGET_PPL (the size limit was 1.0 GB, before that 1.1)
 TARGET_PPL = 11.5  # the final model's validation perplexity must be at most this (was 11; None: no limit)
 SEARCH_REFINE_ROUNDS = 0  # MODE "search": Stage 0 joint refinement rounds in each try
 # (0: no refinement in any stage)
@@ -191,12 +191,12 @@ SEARCH_ACCURACY_TRY_LIMIT = None  # with MIN_ACCURACY: questions per task in eac
 # final model is still tested on DOWNSTREAM_LIMIT questions
 SEARCH_ACCURACY_TASKS = ["arc_easy", "piqa", "hellaswag", "winogrande"]  # full sets; picked as quick and standard
 # MODE "search": one chained try each after the search (the best setting with only its Stage 1 technique changed), for
-# those no search method measured, so SpQR, QuIP and QuIP# always have results; shown in
+# those no search method measured, so that SpQR, QuIP and QuIP# are tried too; shown in
 # the report, not compared, but one may be the final model when it is the best under the limits
 SEARCH_EXTRA_STAGE1 = ["spqr_with_rtn_act", "quip_with_rtn_act", "quipsharp_with_rtn_act"]
 # MODE "search": each layer's bits follow the threshold (sensitive layers PROTECTED_BITS, the rest COMPRESSED_BITS),
 # not the joint weight x activation plan, and the search keeps to high thresholds with light pruning, where fewer
-# layers get 8 bits (a focused 4/8-bit search, with the 3-bit option below alongside it; the joint plan kept every
+# layers get 8 bits (a focused 4/8-bit search; the 3-bit option below is off; the joint plan kept every
 # try above standard 4-bit size)
 SEARCH_JOINT_PLAN = False
 SEARCH_RANGES = {"sensitive_threshold": [0.8, 0.9], "prune_ratio_aggressive": [0.0, 0.3]}
@@ -207,11 +207,11 @@ SEARCH_LOW_THRESHOLD_MAX = 0
 if SEARCH_LOW_THRESHOLD_MAX:  # bitsandbytes stores only 4 or 8 bits
     SEARCH_STAGE1 = [m for m in SEARCH_STAGE1 if not m.startswith("bitsandbytes")]
 # KV-cache levels, searched in order with SEARCH_BUDGET tries each; the next level runs only when no try of the one
-# before met the limits (start with light KV compression; if no level keeps the accuracy at 0.6, skip the KV
-# step). Each level may set "stage0.kv_avg_bits", "stage0.kv_attention_coverage" and
-# "search.stage3_methods". [] = one search with the settings above. SEARCH_KV_LEVELS_LIGHT_FIRST is the order I
-# use: light (8-bit, 99% of attention kept), medium (4 bits on average, 98%), the plan as before (4 bits,
-# KV_ATTENTION_COVERAGE), then no KV step.
+# before met the limits (start with light KV compression, end with no KV step; with MIN_ACCURACY = 0.6 that is when
+# no level keeps the accuracy at 0.6). Each level may set "stage0.kv_avg_bits", "stage0.kv_attention_coverage" and
+# "search.stage3_methods". [] = one search with the settings above. SEARCH_KV_LEVELS_LIGHT_FIRST is the order I chose
+# (set SEARCH_KV_LEVELS to it to use it): light (8-bit, 99% of attention kept), medium (4 bits on average, 98%), the
+# plan as before (4 bits, KV_ATTENTION_COVERAGE), then no KV step.
 SEARCH_KV_LEVELS_LIGHT_FIRST = [
     {"name": "light", "stage0.kv_avg_bits": 8, "stage0.kv_attention_coverage": 0.99},
     {"name": "medium", "stage0.kv_avg_bits": 4, "stage0.kv_attention_coverage": 0.98},

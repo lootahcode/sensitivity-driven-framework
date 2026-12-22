@@ -1,6 +1,6 @@
 """The full framework (Stages 0 to 4) on Mistral-7B-v0.3, searched with MOBO.
 The search maximises accuracy and minimises vLLM decode latency. Limits: accuracy at most 20% below
-FP16 Mistral, vLLM decode faster than FP16, size at most half of FP16. 30 tries, then 10 more each round.
+FP16 Mistral, vLLM decode no slower than FP16, size at most half of FP16. 30 tries, then 10 more each round.
 Perplexity is measured, not a goal.
 
     python scripts/mistral_20261130.py baseline           # FP16 Mistral: vLLM decode, accuracy, size -> baseline.json

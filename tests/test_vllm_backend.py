@@ -107,7 +107,7 @@ def test_backend_hands_the_memory_share_setting_to_the_worker(monkeypatch, tmp_p
 
 
 def test_the_final_model_is_kept_and_other_exports_are_deleted(monkeypatch, tmp_path):
-    # every run keeps the model it ends with after Stage 4, and only that one
+    # only the final model's export is kept (inside keep_models); the others are deleted
     from sdf.eval.keep import keep_models
     from sdf.stage0.planner import CompressionPlan, LayerPlan
 

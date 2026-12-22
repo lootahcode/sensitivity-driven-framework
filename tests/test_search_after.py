@@ -153,7 +153,7 @@ def test_the_search_checks_its_after_steps_before_any_try(cfg, monkeypatch):  # 
 
 
 def test_the_final_model_keeps_its_backend_files_in_the_run_folder(cfg, monkeypatch):  # noqa: F811
-    # every run keeps the model it ends with after Stage 4
+    # every search keeps the model it ends with after Stage 4
     from sdf.eval import keep
 
     folders = []

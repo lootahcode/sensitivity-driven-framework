@@ -438,8 +438,8 @@ def test_a_3_bit_threshold_below_every_layer_keys_the_same_model_as_none(cfg):
 
 
 def test_an_extra_stage1_try_can_be_the_final_model(cfg, monkeypatch):
-    # the 11.5 run: the QuIP# extra try (0.88 GB at 11.02) was smaller and better than every searcher's try, and the
-    # goal is the smallest model under the limit
+    # the 11.5 run: the QuIP# extra try (0.88 GB at 11.02) was smaller and better than every searcher's try, so an
+    # extra try may be the final model
     fake = _fake_evaluate(over=lambda p: False)
     monkeypatch.setattr(search, "evaluate", lambda ctx, point, max_windows=None, **kw: (
         lambda r: {**r, "metrics": {**r["metrics"], "ppl_val": 9.0}} if point["stage1_method"].startswith("gptq")

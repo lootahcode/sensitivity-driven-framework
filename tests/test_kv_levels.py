@@ -1,5 +1,5 @@
-"""KV-cache levels in the search: light, medium, strong, then no KV step, moving on only
-while no try keeps the accuracy at 0.6."""
+"""KV-cache levels in the search: light, medium, strong, then no KV step; the next level
+runs only when no try of the one before met the limits (e.g. accuracy at least 0.6)."""
 
 import json
 

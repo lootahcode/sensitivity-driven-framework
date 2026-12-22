@@ -241,7 +241,7 @@ class SearchConfig:
 
     searchers: list[str] = field(default_factory=lambda: ["mobo", "mfbo", "nsga3"])
     budget: int = 100  # full tries per searcher: models built and measured on all the windows (MFBO's rougher ones
-    # count by their share of the windows, so it builds more models, e.g. 438);
+    # count by their share of the windows, so it builds more models, about 438 at budget 100);
     # a point over the limit, a failure before building and a searcher's repeat of its own try from the
     # cache cost nothing
     max_tries_per_budget: int = 20  # a searcher stops after budget x this many tries even if too few were built
@@ -274,7 +274,7 @@ class SearchConfig:
     ranges: dict[str, list[float]] = field(default_factory=dict)  # narrower [low, high] for numeric search settings
     low_threshold_max: float = 0.0  # > 0: the search also picks stage0.low_threshold in [0, this] (0: no 3-bit layers)
     # MODE "search": KV-cache levels tried in order, each a search of `budget` tries (start
-    # with light KV compression and end with no KV step if the accuracy stays too low). Each level
+    # with light KV compression and end with no KV step if no level meets the limits). Each level
     # is {"name": ..., plus overrides of KV_LEVEL_KEYS}; the next level runs only when no try of this one met the
     # limits. Empty: one search with the run's own settings.
     kv_levels: list[dict[str, Any]] = field(default_factory=list)
