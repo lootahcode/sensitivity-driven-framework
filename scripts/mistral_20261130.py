@@ -1,7 +1,7 @@
-"""The full framework (Stages 0 to 4) on Mistral-7B-v0.3, searched with MOBO (Mohammad, 2026-11-30: "try mistral7b
-full framework, lowest ppl and latency. expected size should be half if possible"; then "0.3", and "yes" to: maximise
-accuracy and minimise vLLM decode latency; limits: accuracy at most 20% below FP16 Mistral, vLLM decode faster than
-FP16, size at most half of FP16; 30 tries, then 10 more each round; perplexity measured, not a goal).
+"""The full framework (Stages 0 to 4) on Mistral-7B-v0.3, searched with MOBO.
+The search maximises accuracy and minimises vLLM decode latency. Limits: accuracy at most 20% below
+FP16 Mistral, vLLM decode no slower than FP16, size at most half of FP16. 30 tries, then 10 more each round.
+Perplexity is measured, not a goal.
 
     python scripts/mistral_20261130.py baseline           # FP16 Mistral: vLLM decode, accuracy, size -> baseline.json
     python scripts/mistral_20261130.py search 30 [RUN_ID]  # the search, limits from baseline.json; then 40, 50, ...
@@ -24,20 +24,19 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 MODEL = "mistralai/Mistral-7B-v0.3"
 # 500 questions per task in each try and in the FP16 baseline the limits come from; the final model gets the full sets
-# (Mohammad, 2026-11-30, "A": a try's accuracy after Stage 3 on the full sets took ~2 h of a ~3 h try)
+# (a try's accuracy after Stage 3 on the full sets took ~2 h of a ~3 h try)
 TRY_QUESTIONS = 500
 BASELINE_RUN = "20261130-colab-a100-mistral7b-v0.3-fp16-q500"
 SEARCH_RUN = "20261130-colab-a100-mistral7b-v0.3-acc-lat-q500-b{budget}"
 ACC_DROP = 0.20  # accuracy at most 20% below FP16's (relative)
 SIZE_SHARE = 0.5  # size at most half of FP16's
 OBJECTIVES = ["downstream_acc_mean", "vllm_decode_ms_per_token"]
-# weight-only techniques only (Mohammad, 2026-11-30, "ok yes"): the WxAy rows run in vLLM eager mode at 35-42 ms per
+# weight-only techniques only: the WxAy rows run in vLLM eager mode at 35-42 ms per
 # token on TinyLlama against ~2 ms, so they cannot beat FP16 speed; no extra SpQR/QuIP/QuIP# tries (WxAy too)
 STAGE1 = ["rtn", "gptq", "awq", "omniquant", "efficientqat"]
-# second search (Mohammad, 2026-12-15: "continue the tries and look for the lowest size and highest accuracy"; "no
-# need to run with limits, just keep running and give me the best results you found for each category"): goals
-# accuracy and predicted size, no limits, Stage 2 may also skip pruning and Stage 3 the KV step ("no kv cache no
-# pruning can be one of the settings"); rounds of 10 tries until the units run low
+# second search, for the highest accuracy and the lowest size: goals accuracy and predicted size, no limits (the best
+# result for each goal is what counts); Stage 2 may also skip pruning and Stage 3 the KV step; rounds of 10 tries
+# until the Colab units run low
 SIZE_RUN = "20261215-colab-a100-mistral7b-v0.3-acc-size-q500-b{budget}"
 SIZE_OBJECTIVES = ["downstream_acc_mean", "predicted_weight_memory_gb"]
 

@@ -4,7 +4,7 @@
 
 The numbers are copied from the Stage 0 run 20261003-144910_3df5df (TinyLlama-1.1B-Chat, RTX 5070 Ti,
 main.py defaults; same on Colab, 20261004-120724_3c2a04): its handoff.md, plus the layer-removal perplexity rises from the scores
-comparison run (f57e864). The run folders live on Mohammad's PC, not in the repo.
+comparison run (f57e864). The run folders live on my PC, not in the repo.
 # ponytail: numbers are a snapshot; read results/<run_id>/stage_0/*.json instead once figures are needed per run.
 """
 from pathlib import Path

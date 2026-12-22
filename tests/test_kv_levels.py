@@ -1,5 +1,5 @@
-"""KV-cache levels in the search (Mohammad, 2026-11-24: "start with small kv cache compression options, if the
-accuracy doesnt reach 0.6 then we do no kv step"; 2026-11-25 he agreed to the order light, medium, strong, none)."""
+"""KV-cache levels in the search: light, medium, strong, then no KV step; the next level
+runs only when no try of the one before met the limits (e.g. accuracy at least 0.6)."""
 
 import json
 
@@ -107,7 +107,7 @@ def test_the_same_point_is_a_new_combination_at_each_level(cfg):  # noqa: F811
 
 
 def test_a_search_for_the_smallest_model_alone_writes_its_report(cfg, tokenizer, monkeypatch):  # noqa: F811
-    # Mohammad, 2026-11-25, chose "a": the smallest model with accuracy at least 0.60 and decode under 2.5 ms, so
+    # the goal is the smallest model with accuracy at least 0.60 and decode under 2.5 ms, so
     # size is the only objective
     monkeypatch.setattr(search, "evaluate", _fake([], lambda c: c.stage0.kv_avg_bits == 4))
     out = _run(tokenizer, start_run(_search(cfg, budget=3, **{"search.objectives": ["predicted_weight_memory_gb"]})))

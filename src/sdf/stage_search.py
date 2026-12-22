@@ -1,6 +1,5 @@
-"""The settings search folded into the stages (Mohammad, 2026-10-24: "the search layer makes it look redundant and
-unnecessary. we should integrate it into another stage"; option B, then 2026-10-25: "do 1a2a, no refinement for any
-stage").
+"""The settings search folded into the stages, instead of a separate layer on top of them (MODE
+"search"). No stage uses joint refinement.
 
 - Stage 1 searches its own settings (the WxAy technique, protection threshold, calibration text and passages, group
   size, SmoothQuant strength) on a model with Stage 1 only, following the joint plan; Stage 2 searches its own

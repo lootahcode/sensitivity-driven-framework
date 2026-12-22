@@ -10,7 +10,7 @@ In a Colab cell (GPU runtime, A100 for comparable rows):
 Results and caches are saved where the notebook saves them (/content/thesis_compression/results and /cache, or
 D:/Thesis/thesis_compression on a local runtime on the PC), and the lines between RESULTS-BEGIN and RESULTS-END (with
 PLAN and JOINT) are also written to stage1_summary.txt in the run's folder. At the end the results are packed into
-/content/thesis_results.tgz, which the host PC session copies to D:/Thesis. Each row's error is recorded and the run
+/content/thesis_results.tgz, which is then copied to D:/Thesis on my PC. Each row's error is recorded and the run
 goes on, so one broken technique never stops the others.
 (%run starts the script in a fresh namespace, so a METHODS list set in the notebook is not seen; colab_stage1_joint.py
 sets METHODS itself and exec()s this file.)

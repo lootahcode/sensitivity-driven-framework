@@ -1,11 +1,11 @@
 """Stage 3 KV-cache techniques: QuaRot KV, KVQuant (rounding) and H2O, SnapKV, InfiniGen (forgetting words).
 
 Perplexity is measured with whole text windows per forward pass (FORGET_PPL_BATCH of them while a layer forgets),
-so forgetting is simulated per word ("every word",
-Mohammad, 2026-10-18): each word attends only to the past words the technique would still hold at that point, under
+so forgetting is simulated for every
+word: each word attends only to the past words the technique would still hold at that point, under
 a budget per layer from its share (the Stage 0 plan's share, or H2O's 20% in the standard rows): every forgetting
-rule keeps a fixed cache of ceil(keep_ratio x window) words, filled before anything is forgotten (`cache_budgets`;
-Mohammad, 2026-10-20), so H2O, SnapKV and InfiniGen keep the same number of words at the same share. A dropped word
+rule keeps a fixed cache of ceil(keep_ratio x window) words, filled before anything is forgotten (`cache_budgets`),
+so H2O, SnapKV and InfiniGen keep the same number of words at the same share. A dropped word
 is dropped for a whole key/value head (shared by its group of query heads), since that is what frees memory. Rounding of
 cached keys and values is applied in place, as rtn_kv does; nothing is stored smaller, so memory comes from the plan's
 prediction and speed is not a compressed cache's speed.
@@ -40,7 +40,7 @@ INFINIGEN_PARTIAL = 0.3  # InfiniGen's share of query/key channels used to guess
 KVQUANT_OUTLIERS = 0.01  # KVQuant keeps the largest 1% of numbers (dense-and-sparse) unrounded
 KVQUANT_CALIB_TOKENS = 8192  # calibration tokens per layer for KVQuant's ranges and levels
 # Perplexity windows per forward pass while a layer forgets: H2O's word-by-word loop costs the same per pass whatever
-# the batch, so one window per pass made it ~40 min per model on the A100 (Mohammad, 2026-10-22: speed-up option 1).
+# the batch, so one window per pass made it ~40 min per model on the A100 (before 2026-10-22).
 # The same numbers up to float rounding (tests/test_kv_methods.py checks them against one window per pass).
 # shortcut: fixed, ~5 GB peak for TinyLlama at 512 words; lower it for a 7B model or 2048-word windows (out of memory).
 FORGET_PPL_BATCH = 16
@@ -88,7 +88,7 @@ def _causal(n: int, device: torch.device) -> torch.Tensor:
 
 def cache_budgets(keep_ratio: float, n: int, device: torch.device | None = None) -> torch.Tensor:
     """Words each of n queries may keep: a fixed cache of ceil(keep_ratio x n) words, filled before anything is
-    forgotten, so word i keeps min(i + 1, size). The same for H2O, SnapKV and InfiniGen (Mohammad, 2026-10-20)."""
+    forgotten, so word i keeps min(i + 1, size). The same for H2O, SnapKV and InfiniGen."""
     size = int(budgets(keep_ratio, n)[-1])
     return (torch.arange(n, device=device) + 1).clamp(max=size)
 
@@ -106,7 +106,7 @@ def _top_per_row(score: torch.Tensor, k: torch.Tensor) -> torch.Tensor:
 def h2o_keep(scores: torch.Tensor, groups: int, keep_ratio: float) -> torch.Tensor:
     """H2O: a fixed cache of ceil(keep_ratio x n) words, half the most recent, half the "heavy hitters" with the
     most attention so far. Nothing is forgotten until the cache is full, so the first words (and the attention sink)
-    stay unless they lose out (Mohammad, 2026-10-20: "A", the paper's fixed cache). scores (batch, q_heads, n, n)
+    stay unless they lose out (the H2O paper's fixed cache). scores (batch, q_heads, n, n)
     are attention logits with the causal mask added. Returns keep (batch, kv_heads, n, n): the keys each query may
     use. Evicts one word per new word once the cache is full, greedily, from the attention each word actually got
     (masked), as in the paper's simulation."""

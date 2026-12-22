@@ -71,7 +71,7 @@ def test_plan_and_uniform():
 
 
 def test_the_least_sensitive_unguarded_layers_can_drop_to_low_bits():
-    # Mohammad, 2026-10-27, chose "Both": only the least sensitive layers may drop to 3 bits
+    # only the least sensitive layers may drop to 3 bits
     plan = plan_compression(TOY_SCORES, 0.5, 0.25, 8, 4, frozenset({0}), low_threshold=0.4, low_bits=3)
     assert [(lp.bit_width, lp.pruning_ratio) for lp in plan.layers] == [(4, 0.0), (3, 0.25), (8, 0.0), (8, 0.0)]
     off = plan_compression(TOY_SCORES, 0.5, 0.25, 8, 4, frozenset({0}))

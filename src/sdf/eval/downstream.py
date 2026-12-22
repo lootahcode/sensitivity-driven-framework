@@ -29,8 +29,8 @@ def task_metric(task: str) -> str:
 
 
 def task_limits(tasks: list[str], limit: int | dict[str, int] | None) -> dict[int | None, list[str]]:
-    """The tasks grouped by their question limit: one number for every task, or {task: number} (a task not named
-    runs all its questions; paper review, 2026-11-22: Mohammad chose 500 HellaSwag questions per search try)."""
+    """The tasks grouped by their question limit: one number for every task, or {task: number}, e.g. 500 HellaSwag
+    questions per search try (a task not named runs all its questions)."""
     if not isinstance(limit, dict):
         return {limit: list(tasks)}
     if unknown := sorted(set(limit) - set(tasks)):
